@@ -1,5 +1,7 @@
 # Release catalogue — migrations 0012 onward
 
+# Release runbook — post-trial fixes (migrations 0012–0090)
+
 > **Status 2026-09-30:** every migration through **0076** is applied to production
 > (verified by schema fingerprint, `supabase/snippets/fingerprint.sql`). This file
 > is now the **catalogue** — what each migration does and what it risks — plus the
@@ -18,6 +20,19 @@
 It began as the runbook for the batch that came out of the shop's trial run
 (branch `claude/post-trial-fixes-a16ecc`, now merged) and has grown one row per
 migration since.
+
+ชุดแรกของไฟล์นี้คือ 0012–0037 ที่ออกมาจากการทดลองใช้ ตั้งแต่นั้นมีงานตามมาอีก
+หลายชุดจนถึง 0090 ทุกชุดใช้ runbook เดียวกันนี้ และ `release-GO-LIVE.sql` รวม
+ไว้ให้หมดแล้ว
+
+This is the batch that came out of the shop's trial run. [DEPLOYMENT.md](./DEPLOYMENT.md)
+is the first-launch runbook; this file only covers what shipping THIS batch to an
+environment that is already live needs.
+
+Everything below has been applied to a local Supabase and verified there. Nothing
+has been run against a hosted project — that needs an account only you can log
+into, and the production database is shared with the Koolman finance app (see the
+warning in DEPLOYMENT.md), so it is worth doing deliberately rather than fast.
 
 ## 1. Merge
 
@@ -434,6 +449,28 @@ In this order, as an admin:
     พิมพ์ชื่อสินค้าได้ และพิมพ์ชื่อสาขาก็ได้ — สินค้าชื่อเดียวกันมีอยู่ทุกสาขา
     ชื่อสาขาจึงขึ้นอยู่ทางขวาของแต่ละบรรทัด ให้เห็นว่ากำลังจะแก้ของสาขาไหน
     พิมพ์แล้วไม่เจอ ต้องขึ้นว่า “ไม่พบรายการที่ค้นหา” ไม่ใช่กล่องเปล่า
+
+23. **"มีอะไรใหม่" (0090)** — ต้องรัน `release-0090.sql` ก่อน ไม่งั้นจุดสีกับ
+    แถบจะไม่ขึ้นเลย (หน้าจอจะเงียบ ไม่ error)
+
+    เข้าระบบด้วยบัญชีที่ยังไม่เคยอ่าน — ใต้หัวข้อต้องมีแถบ **"ระบบอัปเดตแล้ว ·
+    มี N เรื่องที่เกี่ยวกับงานของคุณ"** และเมนูชื่อผู้ใช้มุมขวาบนต้องมีจุดสี
+
+    - กด **ไว้ก่อน** → แถบหายจากทุกหน้า แต่ **จุดสียังอยู่** และเมนูยังขึ้น
+      "มีอะไรใหม่ N" — นี่คือจุดที่ต้องดูให้ชัด ถ้าจุดสีหายไปด้วย แปลว่าการกด
+      ตอนยุ่งกลายเป็นการทิ้งข่าวทั้งหมด ซึ่งผิด
+    - กด **ดูว่าอะไรเปลี่ยน** → ไปหน้า มีอะไรใหม่ พอเปิดแล้วทั้งแถบและจุดสีหาย
+      โดยไม่ต้องกดปุ่มยืนยันอะไร
+    - เข้าหน้านั้นซ้ำจากเมนูชื่อผู้ใช้ รายการต้องยังอยู่ครบ ไม่ใช่หายไปเพราะ
+      อ่านแล้ว
+
+    **ตรวจเรื่องสิทธิ์** ด้วยบัญชีที่เข้าได้ไม่ครบทุกเมนู — คนที่เข้าขายส่งไม่ได้
+    ต้องไม่เห็นเรื่องเลขที่เช็คในรายงานขายส่ง และตัวเลขบนแถบต้องนับเฉพาะเรื่อง
+    ของคนนั้น (ในฐานข้อมูลทดสอบทุกบทบาทเข้าได้ทุกเมนู ข้อนี้จึงตรวจได้เฉพาะบน
+    ระบบจริงที่มีการแบ่งสิทธิ์จริง)
+
+    เครื่องหน้าร้านที่ใช้ร่วมกัน: คนที่สองที่ล็อกอินเข้ามาต้องเห็นแถบของตัวเอง
+    แม้คนแรกจะกดปิดไปแล้ว — สถานะเก็บรายคนในฐานข้อมูล ไม่ใช่ในเบราว์เซอร์
 
 ## 4. หลังขึ้นระบบ — งานที่ต้องทำด้วยมือ
 
