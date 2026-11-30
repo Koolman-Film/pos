@@ -68,15 +68,6 @@ function Qty({
   );
 }
 
-/** ช่องจำนวนคัน — ศูนย์คือ "ไม่มี" ไม่ใช่เลขที่ต้องอ่าน. */
-function Cars({ n, tone }: { n: number; tone?: string }) {
-  return (
-    <td className="sec-pay" style={{ ...num, color: tone }}>
-      {n || <span style={{ color: 'var(--ink-faint)' }}>—</span>}
-    </td>
-  );
-}
-
 export function StockReportView({
   report,
   from,
@@ -128,10 +119,97 @@ export function StockReportView({
         ))}
       </div>
 
+      {rows.length > 0 && <CarSummary rows={rows} categories={categories} />}
+
       <p className="text-xs mt-2" style={{ color: 'var(--ink-faint)' }}>
-        “คัน” นับจากใบงานที่ไม่ซ้ำกัน — รถที่ทั้งติดของใหม่และต้องแก้ นับทั้งสองฝั่ง
-        สองช่องนี้จึงบวกกันไม่ได้ · สินค้าที่ไม่มีความเคลื่อนไหวในช่วงนี้ แสดงยอดคงเหลือ ณ ปัจจุบัน
-        · เตือน “ให้เบิก” เฉพาะ{REORDER_CATEGORY}ที่เหลือต่ำกว่า {lowSqft} ตร.ฟ.
+        สินค้าที่ไม่มีความเคลื่อนไหวในช่วงนี้ แสดงยอดคงเหลือ ณ ปัจจุบัน · เตือน “ให้เบิก” เฉพาะ
+        {REORDER_CATEGORY}ที่เหลือต่ำกว่า {lowSqft} ตร.ฟ.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * จำนวนคัน/ใบงาน อยู่ท้ายรายงาน ไม่ใช่ในแถวสินค้า (ร้านแจ้ง 30 พ.ย. 2569).
+ *
+ * รถคันเดียวติดได้ทั้งฟิล์มกรองแสง ฟิล์มกันรอย และเครื่องเสียง การเขียน "1 คัน"
+ * ไว้ในแถวของสินค้าแต่ละตัว ทำให้ตัวเลขถูกอ่านว่าเป็นของสินค้านั้น แล้วพอกวาด
+ * ตาลงมาก็เหมือนมีรถสามคัน ทั้งที่เป็นคันเดียว — และไม่มีใครรู้ว่ามันบวกกัน
+ * ไม่ได้จนกว่าจะมีคนบวกแล้วเอาไปใช้
+ *
+ * ย้ายลงมาข้างล่างเป็นบล็อกของตัวเอง ที่นับใบงานที่ไม่ซ้ำกันจริง ๆ — ทั้งราย
+ * หมวดและรวมทั้งรายงาน
+ *
+ * "ทั้งหมด" ไม่เท่ากับ ใช้ปกติ + งานแก้ เพราะรถที่ทั้งติดของใหม่และต้องแก้
+ * อยู่ในทั้งสองฝั่ง ตัวเลขที่สามจึงต้องมี ไม่ใช่ให้คนบวกเอง
+ */
+function CarSummary({ rows, categories }: { rows: StockReportRow[]; categories: string[] }) {
+  const count = (list: StockReportRow[], pick: (r: StockReportRow) => string[]) =>
+    new Set(list.flatMap(pick)).size;
+  const line = (list: StockReportRow[]) => ({
+    normal: count(list, (r) => r.ticketsNormal),
+    rework: count(list, (r) => r.ticketsRework),
+    all: count(list, (r) => [...r.ticketsNormal, ...r.ticketsRework]),
+  });
+  const totals = line(rows);
+  if (totals.all === 0) return null;
+
+  return (
+    <div className="card p-4 mt-3">
+      <div
+        className="flex items-baseline justify-between gap-3 flex-wrap mb-2 rounded-xl px-3 py-2"
+        style={{ background: 'var(--surface-2, rgba(127,127,127,0.08))' }}
+      >
+        <p className="text-base font-bold">
+          จำนวนคัน / ใบงาน
+          <span className="text-xs font-normal ml-2" style={{ color: 'var(--ink-faint)' }}>
+            นับใบงานที่ไม่ซ้ำกัน
+          </span>
+        </p>
+        <p className="text-sm">
+          <span style={{ color: 'var(--ink-soft)' }}>ทั้งหมด</span> <b>{totals.all}</b>{' '}
+          <span className="text-xs" style={{ color: 'var(--ink-faint)' }}>
+            คัน
+          </span>
+        </p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs" style={{ borderCollapse: 'collapse', minWidth: 420 }}>
+          <thead>
+            <tr style={{ color: 'var(--ink-soft)', textAlign: 'left' }}>
+              <th style={cell}>ชนิดสินค้า</th>
+              <th style={num}>ใช้ปกติ</th>
+              <th style={num}>งานแก้ไข/ของเสีย</th>
+              <th style={num}>ทั้งหมด</th>
+            </tr>
+          </thead>
+          <tbody>
+            {categories.map((cat) => {
+              const l = line(rows.filter((r) => r.product.category === cat));
+              if (l.all === 0) return null;
+              return (
+                <tr key={cat} style={{ borderTop: '1px solid var(--line)' }}>
+                  <td style={cell}>{cat}</td>
+                  <td style={num}>{l.normal || '—'}</td>
+                  <td style={{ ...num, color: l.rework ? '#8A4B12' : undefined }}>
+                    {l.rework || '—'}
+                  </td>
+                  <td style={{ ...num, fontWeight: 700 }}>{l.all}</td>
+                </tr>
+              );
+            })}
+            <tr style={{ borderTop: '1.5px solid var(--line-strong)', fontWeight: 700 }}>
+              <td style={cell}>รวมทุกหมวด</td>
+              <td style={num}>{totals.normal || '—'}</td>
+              <td style={num}>{totals.rework || '—'}</td>
+              <td style={{ ...num, fontWeight: 800 }}>{totals.all}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs mt-2" style={{ color: 'var(--ink-faint)' }}>
+        รถคันเดียวใช้สินค้าได้หลายชนิด ตัวเลขรายหมวดจึงบวกกันไม่ได้ · รถที่ทั้งติดของใหม่และต้องแก้
+        อยู่ในทั้งสองช่อง “ทั้งหมด” จึงไม่เท่ากับผลบวก
       </p>
     </div>
   );
@@ -141,11 +219,6 @@ function CategoryCard({ cat, rows }: { cat: string; rows: StockReportRow[] }) {
   const unit = rows[0]?.subUnit === FILM_SUB_UNIT ? FILM_SUB_UNIT : 'ชิ้น';
   const reorder = rows.filter((r) => r.reorder).length;
   const sum = (pick: (r: StockReportRow) => number) => rows.reduce((a, r) => a + pick(r), 0);
-  /*
-    แถวรวมนับคันที่ไม่ซ้ำกัน ไม่ใช่บวกเลขของทุกแถว — รถคันเดียวที่ติดฟิล์ม
-    สองตัวในหมวดเดียวกัน จะกลายเป็นสองคันถ้าบวกกันตรง ๆ
-  */
-  const distinct = (pick: (r: StockReportRow) => string[]) => new Set(rows.flatMap(pick)).size;
   const closing = sum((r) => r.sqft.closing);
 
   return (
@@ -196,7 +269,7 @@ function CategoryCard({ cat, rows }: { cat: string; rows: StockReportRow[] }) {
               <th className="sec-order" colSpan={2} style={cell}>
                 1. ของเข้า
               </th>
-              <th className="sec-pay" colSpan={4} style={cell}>
+              <th className="sec-pay" colSpan={2} style={cell}>
                 2. ใช้ไป
               </th>
               <th className="sec-bal" colSpan={2} style={cell}>
@@ -215,13 +288,7 @@ function CategoryCard({ cat, rows }: { cat: string; rows: StockReportRow[] }) {
                 ใช้ปกติ
               </th>
               <th className="sec-pay" style={num}>
-                คัน
-              </th>
-              <th className="sec-pay" style={num}>
                 งานแก้ไข/ของเสีย
-              </th>
-              <th className="sec-pay" style={num}>
-                คัน
               </th>
               <th className="sec-bal" style={num}>
                 คงเหลือ
@@ -265,7 +332,6 @@ function CategoryCard({ cat, rows }: { cat: string; rows: StockReportRow[] }) {
                   unit={r.sellUnit}
                   className="sec-pay"
                 />
-                <Cars n={r.carsNormal} />
                 <Qty
                   main={r.sqft.usedRework}
                   qty={r.usedRework}
@@ -273,7 +339,6 @@ function CategoryCard({ cat, rows }: { cat: string; rows: StockReportRow[] }) {
                   className="sec-pay"
                   tone={r.sqft.usedRework > 0 ? '#8A4B12' : undefined}
                 />
-                <Cars n={r.carsRework} tone={r.carsRework > 0 ? '#8A4B12' : undefined} />
                 <Qty
                   main={r.sqft.closing}
                   qty={r.closing}
@@ -306,13 +371,7 @@ function CategoryCard({ cat, rows }: { cat: string; rows: StockReportRow[] }) {
                 {fmtNum(sum((r) => r.sqft.usedNormal))}
               </td>
               <td className="sec-pay" style={num}>
-                {distinct((r) => r.ticketsNormal) || '—'}
-              </td>
-              <td className="sec-pay" style={num}>
                 {fmtNum(sum((r) => r.sqft.usedRework))}
-              </td>
-              <td className="sec-pay" style={num}>
-                {distinct((r) => r.ticketsRework) || '—'}
               </td>
               <td className="sec-bal" style={{ ...num, fontWeight: 800 }}>
                 {fmtNum(closing)}
