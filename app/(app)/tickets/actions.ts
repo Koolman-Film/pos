@@ -463,6 +463,8 @@ export async function saveTicketTech(input: {
   techByCategory: Record<string, string[]>;
   /** One map per ticket item, in the order the form loaded them. */
   actualQty: QtyMap[];
+  /** ในจำนวนข้างบน เป็นของงานแก้เท่าไหร่ — รูปร่างและลำดับเดียวกัน (0091). */
+  reworkQty?: QtyMap[];
 }): Promise<SaveResult> {
   const session = await getSessionContext(); // C2: authenticate before mutating
   if (!session.hasNav('list')) return { ok: false, error: 'ไม่มีสิทธิ์แก้ไขใบงาน' };
@@ -475,6 +477,11 @@ export async function saveTicketTech(input: {
     p_extras: input.extras as Json,
     p_tech_by_category: input.techByCategory as Json,
     p_actual_qty: input.actualQty as Json,
+    /*
+      สต็อกไม่ขยับตามตัวนี้ — มันเป็นการอธิบายยอดเดิมว่าส่วนไหนเป็นของงานแก้
+      ไม่ใช่ของที่ตัดเพิ่ม `delta` ข้างล่างจึงยังอ่านจาก actualQty ตัวเดียว
+    */
+    p_rework_qty: (input.reworkQty ?? []) as Json,
   });
   if (error) return { ok: false, error: error.message };
 

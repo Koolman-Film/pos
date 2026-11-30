@@ -1654,6 +1654,7 @@ export type Database = {
           interested_price: number
           finnix_doc_no: string
           revenue_kind: string
+          rework_qty: Json
           sold: string
           sold_price: number
           ticket_id: string
@@ -1673,6 +1674,7 @@ export type Database = {
           interested_price?: number
           finnix_doc_no?: string
           revenue_kind?: string
+          rework_qty?: Json
           sold?: string
           sold_price?: number
           ticket_id: string
@@ -1692,6 +1694,7 @@ export type Database = {
           interested_price?: number
           finnix_doc_no?: string
           revenue_kind?: string
+          rework_qty?: Json
           sold?: string
           sold_price?: number
           ticket_id?: string

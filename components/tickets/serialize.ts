@@ -143,6 +143,11 @@ export function serializeTicket(t: Ticket, isNew: boolean): TicketSavePayload {
           .map(([name, qty]) => [name, Number(qty)] as const)
           .filter(([name, qty]) => name && Number.isFinite(qty) && qty !== 0),
       ),
+      reworkQty: Object.fromEntries(
+        Object.entries(i.reworkQtyMap ?? {})
+          .map(([name, qty]) => [name, Number(qty)] as const)
+          .filter(([name, qty]) => name && Number.isFinite(qty) && qty !== 0),
+      ),
     })),
     payments: t.payments.map((p) => ({
       type: p.type,
