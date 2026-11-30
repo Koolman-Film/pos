@@ -1,12 +1,13 @@
 'use client';
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { ManagedDropdown } from '@/components/ui/ManagedDropdown';
 import { MultiSelectFilter } from '@/components/ui/MultiSelectFilter';
 import { ReceiveStockPanel } from '@/components/stock/ReceiveStockPanel';
+import { StockReportView } from '@/components/stock/StockReportView';
 import { SearchableSelect, type SearchableOption } from '@/components/ui/SearchableSelect';
 import { ThaiDateInput } from '@/components/ui/ThaiDateInput';
 import { OptionManageProvider } from '@/components/ui/optionManage';
@@ -21,6 +22,12 @@ import {
   type LedgerFilter,
 } from '@/components/stock/ledgerFilter';
 import { fmt, fmtThaiDate } from '@/lib/domain/format';
+import {
+  buildStockReport,
+  LOW_SQFT,
+  type ReportMovement,
+  type ReworkByTicket,
+} from '@/lib/domain/stockReport';
 import { findFilmPrice } from '@/lib/domain/filmPrice';
 import type { InsurancePlan } from '@/components/tickets/types';
 import { currentMonthValue, daysAgoValue, exportStamp, todayValue } from '@/lib/domain/now';
@@ -189,6 +196,8 @@ export function StockModule({
   insurancePlans = [],
   movements = [],
   suppliers = [],
+  reportMovements = [],
+  reworkByTicket = {},
   ledgerFilter = EMPTY_LEDGER_FILTER,
   ledgerCapped = false,
   batches = [],
@@ -221,6 +230,10 @@ export function StockModule({
   movements?: StockMovement[];
   /** ชื่อผู้ขายที่เคยกรอกไว้ในใบส่งของ — ให้เลือกซ้ำได้ ไม่ต้องพิมพ์ใหม่ทุกครั้ง. */
   suppliers?: string[];
+  /** การเคลื่อนไหวทุกประเภทในช่วงที่เลือก — วัตถุดิบของรายงานสต็อก. */
+  reportMovements?: ReportMovement[];
+  /** ของที่ใช้ไปกับงานแก้ แยกตามใบงาน (migration 0091). */
+  reworkByTicket?: ReworkByTicket;
   /** ตัวกรองของสมุดบัญชี ตามที่อ่านได้จาก URL. */
   ledgerFilter?: LedgerFilter;
   /** ยังไม่ได้กรอง และกองล่าสุดเต็มโควต้า — ยังมีของเก่ากว่านี้อีก. */
@@ -490,6 +503,23 @@ export function StockModule({
   // แผงรับของถือสถานะของตัวเอง (ReceiveStockPanel) จึงบอกขึ้นมาแทนที่จะให้
   // หน้านี้เดาเอาจากก้อน state ที่มันไม่ได้ถืออยู่แล้ว
   const [addStockDirty, setAddStockDirty] = useState(false);
+
+  /*
+    พิมพ์ทีละใบ — หน้านี้มีสองอย่างที่พิมพ์ได้ แต่มี `.print-area` ได้ใบเดียว.
+
+    ตั้งค่าว่าจะพิมพ์อะไรก่อน แล้วค่อยสั่งพิมพ์ในรอบถัดไป ไม่ใช่สั่งทันที —
+    `window.print()` อ่านหน้าจอ ณ วินาทีที่ถูกเรียก ถ้าเรียกก่อน React วาดเสร็จ
+    กระดาษจะออกมาเป็นของเดิม
+  */
+  const [printing, setPrinting] = useState<'list' | 'report' | null>(null);
+  useEffect(() => {
+    if (!printing) return;
+    const id = requestAnimationFrame(() => {
+      window.print();
+      setPrinting(null);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [printing]);
   const isAddStockDirty = panel === 'add' && addStockDirty;
   const isAdjustDirty = panel === 'adjust' && JSON.stringify(adj) !== JSON.stringify(blankAdjust());
   useUnsavedChangesGuard(
@@ -653,6 +683,65 @@ export function StockModule({
   const ledgerKindOptions = [...new Set([...LEDGER_KINDS, ...movements.map((m) => m.kind)])].filter(
     Boolean,
   );
+  /*
+    รายงานสต็อกของช่วงที่เลือก.
+
+    ใช้ตัวกรองชุดเดียวกับตารางประวัติ ยกเว้นประเภทการเคลื่อนไหว — ยอดยกมา/
+    รับเข้า/ใช้ไป ต้องนับทุกประเภท ไม่งั้นสี่ตัวเลขบวกลบกันไม่ลงตัว
+  */
+  const reportShown = !!(ledgerFilter.from && ledgerFilter.to);
+  const reportProducts = stockScopedToAccess.filter(
+    (s) =>
+      (!ledgerFilter.shops.length || ledgerFilter.shops.includes(s.shop)) &&
+      (!ledgerFilter.cats.length || ledgerFilter.cats.includes(s.category)) &&
+      (!ledgerFilter.names.length || ledgerFilter.names.includes(s.name)),
+  );
+  const report = buildStockReport({
+    products: reportProducts,
+    movements: reportMovements,
+    reworkByTicket,
+    from: ledgerFilter.from,
+    to: ledgerFilter.to,
+  });
+  const reportShopLabel = ledgerFilter.shops.length
+    ? ledgerFilter.shops.map(shopName).join(', ')
+    : 'ทุกสาขา';
+
+  async function exportReportExcel() {
+    const XLSX = await import('xlsx');
+    /*
+      หนึ่งบรรทัดต่อสินค้า และมีทั้งสองหน่วยในบรรทัดเดียว.
+
+      คนเอาไฟล์นี้ไปทำต่อใน Excel — การซ่อนหน่วยที่สั่งซื้อไว้ในบรรทัดเล็ก
+      แบบบนหน้าจอ จะกลายเป็นข้อมูลที่หายไปเมื่อกรองหรือ pivot
+    */
+    const data = report.rows.map((r) => ({
+      สาขา: shopName(r.product.shop),
+      ชนิดสินค้า: r.product.category,
+      สินค้า: r.product.name,
+      ชื่อย่อ: r.product.shortName || '',
+      'ยกมา (ตร.ฟ.)': r.sqft.opening,
+      'รับเข้า (ตร.ฟ.)': r.sqft.received,
+      'ใช้ปกติ (ตร.ฟ.)': r.sqft.usedNormal,
+      'คัน (ใช้ปกติ)': r.carsNormal,
+      'งานแก้ไข/ของเสีย (ตร.ฟ.)': r.sqft.usedRework,
+      'คัน (งานแก้ไข/ของเสีย)': r.carsRework,
+      'ใช้ไปรวม (ตร.ฟ.)': r.sqft.used,
+      'คงเหลือ (ตร.ฟ.)': r.sqft.closing,
+      'จำนวนคันทั้งหมด (ไม่ซ้ำ)': r.cars,
+      หน่วยหลัก: r.subUnit,
+      หน่วยที่สั่งซื้อ: r.sellUnit,
+      'ยกมา (หน่วยสั่งซื้อ)': r.opening,
+      'รับเข้า (หน่วยสั่งซื้อ)': r.received,
+      'ใช้ไป (หน่วยสั่งซื้อ)': r.used,
+      'คงเหลือ (หน่วยสั่งซื้อ)': r.closing,
+      ต้องเบิก: r.reorder ? 'ให้เบิก' : '',
+    }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'สรุปสต็อก');
+    XLSX.writeFile(wb, `stock-report-${ledgerFilter.from}-${ledgerFilter.to}.xlsx`);
+  }
+
   /** ตารางมาจากหลายสาขาได้ไหม — ถ้าใช่ แถวต้องบอกว่าของตัวเองมาจากสาขาไหน. */
   const showLedgerShop = new Set(movements.map((m) => m.shop)).size > 1;
 
@@ -1132,6 +1221,26 @@ export function StockModule({
                   onChange={(v) => setLedgerParams({ [LEDGER_PARAM.to]: v })}
                 />
               </div>
+              {reportShown && (
+                <>
+                  <button
+                    type="button"
+                    onClick={exportReportExcel}
+                    className="text-xs px-2.5 py-1.5 rounded-lg font-semibold"
+                    style={{ border: '1.5px solid var(--line)', color: '#1F6F4A' }}
+                  >
+                    <i className="fa-solid fa-file-excel" /> Excel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrinting('report')}
+                    className="text-xs px-2.5 py-1.5 rounded-lg font-semibold"
+                    style={{ border: '1.5px solid var(--line)', color: '#B23A48' }}
+                  >
+                    <i className="fa-solid fa-file-pdf" /> PDF
+                  </button>
+                </>
+              )}
               {isLedgerFiltered(ledgerFilter) && (
                 <button
                   type="button"
@@ -1145,6 +1254,31 @@ export function StockModule({
                 </button>
               )}
             </div>
+
+            {/*
+              รายงานต้องมีช่วงเวลา — "ยกมา" ไม่มีความหมายถ้าไม่มีวันเริ่มต้น
+              และการเดาช่วงให้เอง คือการให้ตัวเลขที่ไม่มีใครสั่ง
+            */}
+            {reportShown ? (
+              // ไม่มีกรอบนอกอีกชั้น — แต่ละหมวดเป็นการ์ดของตัวเองอยู่แล้ว
+              <div className="mb-3">
+                <StockReportView
+                  report={report}
+                  from={ledgerFilter.from}
+                  to={ledgerFilter.to}
+                  shopLabel={reportShopLabel}
+                  lowSqft={LOW_SQFT}
+                />
+              </div>
+            ) : (
+              <p
+                className="rounded-xl p-3 mb-3 text-xs"
+                style={{ border: '1px dashed var(--line)', color: 'var(--ink-soft)' }}
+              >
+                <i className="fa-solid fa-chart-column" /> เลือก “ตั้งแต่” และ “ถึง”
+                เพื่อดูรายงานสรุปสต็อก (ยกมา · รับเข้า · ใช้ไป · คงเหลือ) และส่งออก PDF / Excel
+              </p>
+            )}
 
             {/*
               บอกว่ากองนี้ถูกตัด ไม่ใช่ปล่อยให้เข้าใจว่าเท่านี้คือทั้งหมด —
@@ -2302,46 +2436,190 @@ export function StockModule({
         {mounted &&
           createPortal(
             <div className="print-area">
-              <h2>
-                รายการสต็อกสินค้า{branchFilter !== 'all' ? ' · ' + shopName(branchFilter) : ''}
-              </h2>
-              <p>วันที่พิมพ์: {fmtThaiDate(new Date())}</p>
-              {exportGroups.map((g) => (
-                <div key={g.shopId} style={{ marginBottom: 16 }}>
-                  <h3>{shopName(g.shopId)}</h3>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>ชื่อย่อสินค้า</th>
-                        <th>สินค้า</th>
-                        <th>หมวด</th>
-                        <th>คงเหลือ</th>
-                        <th>ขั้นต่ำ</th>
-                        <th style={{ textAlign: 'right' }}>ราคา/หน่วย</th>
-                        <th style={{ textAlign: 'right' }}>มูลค่ารวม</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {g.items.map((s) => (
-                        <tr key={s.id}>
-                          <td>{s.shortName || '-'}</td>
-                          <td>{s.name}</td>
-                          <td>{s.category}</td>
-                          <td>{s.qty}</td>
-                          <td>{s.min}</td>
-                          <td style={{ textAlign: 'right' }}>{fmt(s.cost || 0)}</td>
-                          <td style={{ textAlign: 'right' }}>{fmt(s.qty * (s.cost || 0))}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ))}
-              <p style={{ textAlign: 'right' }}>
-                <strong style={{ background: '#FFEB3B', padding: '2px 8px', borderRadius: 4 }}>
-                  มูลค่าสต็อกรวม: {fmt(filteredTotalValue)} บาท
-                </strong>
-              </p>
+              {printing === 'report' ? (
+                <>
+                  <h2>รายงานสต็อกสินค้า · {reportShopLabel}</h2>
+                  <p>
+                    ช่วง {fmtThaiDate(new Date(`${ledgerFilter.from}T00:00:00`))} –{' '}
+                    {fmtThaiDate(new Date(`${ledgerFilter.to}T00:00:00`))} · พิมพ์เมื่อ{' '}
+                    {fmtThaiDate(new Date())}
+                  </p>
+                  <p>
+                    <b>คงเหลือรวม {fmt(report.totals.closingSqft)} ตร.ฟ.</b> · รับเข้า{' '}
+                    {fmt(report.totals.receivedSqft)} · ใช้ไป {fmt(report.totals.usedSqft)} ·
+                    ต้องเบิก {report.reorderCount} รายการ
+                  </p>
+                  {/*
+                    กระดาษแยกตารางต่อหมวด เหมือนบนจอ — ตารางยาวใบเดียวที่มีชื่อ
+                    หมวดปนอยู่ในคอลัมน์ คือสิ่งที่ร้านตีกลับมาตั้งแต่รอบแรก
+                  */}
+                  {[...new Set(report.rows.map((r) => r.product.category))]
+                    .sort((a, b) => a.localeCompare(b, 'th'))
+                    .map((cat) => {
+                      const catRows = report.rows.filter((r) => r.product.category === cat);
+                      const unit = catRows[0]?.subUnit === 'ตร.ฟ.' ? 'ตร.ฟ.' : 'ชิ้น';
+                      const catClosing = catRows.reduce((a, r) => a + r.sqft.closing, 0);
+                      return (
+                        <div key={cat} style={{ marginBottom: 14 }}>
+                          <h3>
+                            {cat} · {catRows.length} รายการ · ตัวเลขเป็น {unit} · คงเหลือ{' '}
+                            {fmt(catClosing)}
+                          </h3>
+                          <table className="report-sections">
+                            <thead>
+                              <tr className="section-head">
+                                <th></th>
+                                <th className="sec-order" colSpan={2}>
+                                  1. ของเข้า
+                                </th>
+                                <th className="sec-pay" colSpan={4}>
+                                  2. ใช้ไป
+                                </th>
+                                <th className="sec-bal" colSpan={2}>
+                                  3. คงเหลือ
+                                </th>
+                              </tr>
+                              <tr>
+                                <th>สินค้า</th>
+                                <th className="sec-order" style={{ textAlign: 'right' }}>
+                                  ยกมา
+                                </th>
+                                <th className="sec-order" style={{ textAlign: 'right' }}>
+                                  รับเข้า
+                                </th>
+                                <th className="sec-pay" style={{ textAlign: 'right' }}>
+                                  ใช้ปกติ
+                                </th>
+                                <th className="sec-pay" style={{ textAlign: 'right' }}>
+                                  คัน
+                                </th>
+                                <th className="sec-pay" style={{ textAlign: 'right' }}>
+                                  งานแก้ไข/ของเสีย
+                                </th>
+                                <th className="sec-pay" style={{ textAlign: 'right' }}>
+                                  คัน
+                                </th>
+                                <th className="sec-bal" style={{ textAlign: 'right' }}>
+                                  คงเหลือ
+                                </th>
+                                <th className="sec-bal"></th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {catRows.map((r) => (
+                                <tr key={`${r.product.shop}-${r.product.id}`}>
+                                  <td>
+                                    {r.product.name}
+                                    {r.sellUnit ? ` (สั่งเป็น${r.sellUnit})` : ''}
+                                  </td>
+                                  <td className="sec-order" style={{ textAlign: 'right' }}>
+                                    {fmt(r.sqft.opening)}
+                                  </td>
+                                  <td className="sec-order" style={{ textAlign: 'right' }}>
+                                    {fmt(r.sqft.received)}
+                                  </td>
+                                  <td className="sec-pay" style={{ textAlign: 'right' }}>
+                                    {fmt(r.sqft.usedNormal)}
+                                  </td>
+                                  <td className="sec-pay" style={{ textAlign: 'right' }}>
+                                    {r.carsNormal || '-'}
+                                  </td>
+                                  <td className="sec-pay" style={{ textAlign: 'right' }}>
+                                    {fmt(r.sqft.usedRework)}
+                                  </td>
+                                  <td className="sec-pay" style={{ textAlign: 'right' }}>
+                                    {r.carsRework || '-'}
+                                  </td>
+                                  {/* ตัวหนาเพราะเป็นคอลัมน์เดียวที่คนเปิดรายงานนี้มาหา */}
+                                  <td
+                                    className="sec-bal"
+                                    style={{ textAlign: 'right', fontWeight: 'bold' }}
+                                  >
+                                    {fmt(r.sqft.closing)}
+                                  </td>
+                                  <td className="sec-bal">{r.reorder ? '● ให้เบิก' : ''}</td>
+                                </tr>
+                              ))}
+                              <tr style={{ fontWeight: 'bold' }}>
+                                <td>รวม {cat}</td>
+                                <td className="sec-order" style={{ textAlign: 'right' }}>
+                                  {fmt(catRows.reduce((a, r) => a + r.sqft.opening, 0))}
+                                </td>
+                                <td className="sec-order" style={{ textAlign: 'right' }}>
+                                  {fmt(catRows.reduce((a, r) => a + r.sqft.received, 0))}
+                                </td>
+                                <td className="sec-pay" style={{ textAlign: 'right' }}>
+                                  {fmt(catRows.reduce((a, r) => a + r.sqft.usedNormal, 0))}
+                                </td>
+                                {/* คันที่ไม่ซ้ำกัน ไม่ใช่ผลบวกของทุกแถว */}
+                                <td className="sec-pay" style={{ textAlign: 'right' }}>
+                                  {new Set(catRows.flatMap((r) => r.ticketsNormal)).size || '-'}
+                                </td>
+                                <td className="sec-pay" style={{ textAlign: 'right' }}>
+                                  {fmt(catRows.reduce((a, r) => a + r.sqft.usedRework, 0))}
+                                </td>
+                                <td className="sec-pay" style={{ textAlign: 'right' }}>
+                                  {new Set(catRows.flatMap((r) => r.ticketsRework)).size || '-'}
+                                </td>
+                                <td className="sec-bal" style={{ textAlign: 'right' }}>
+                                  {fmt(catClosing)}
+                                </td>
+                                <td className="sec-bal"></td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    })}
+                  <p style={{ fontSize: 10 }}>
+                    ตัวเลขเป็นตารางฟุต · สินค้าที่ไม่มีความเคลื่อนไหวในช่วงนี้ แสดงยอดคงเหลือ ณ
+                    ปัจจุบัน · “ให้เบิก” = คงเหลือต่ำกว่า {LOW_SQFT} ตร.ฟ.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2>
+                    รายการสต็อกสินค้า{branchFilter !== 'all' ? ' · ' + shopName(branchFilter) : ''}
+                  </h2>
+                  <p>วันที่พิมพ์: {fmtThaiDate(new Date())}</p>
+                  {exportGroups.map((g) => (
+                    <div key={g.shopId} style={{ marginBottom: 16 }}>
+                      <h3>{shopName(g.shopId)}</h3>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>ชื่อย่อสินค้า</th>
+                            <th>สินค้า</th>
+                            <th>หมวด</th>
+                            <th>คงเหลือ</th>
+                            <th>ขั้นต่ำ</th>
+                            <th style={{ textAlign: 'right' }}>ราคา/หน่วย</th>
+                            <th style={{ textAlign: 'right' }}>มูลค่ารวม</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {g.items.map((s) => (
+                            <tr key={s.id}>
+                              <td>{s.shortName || '-'}</td>
+                              <td>{s.name}</td>
+                              <td>{s.category}</td>
+                              <td>{s.qty}</td>
+                              <td>{s.min}</td>
+                              <td style={{ textAlign: 'right' }}>{fmt(s.cost || 0)}</td>
+                              <td style={{ textAlign: 'right' }}>{fmt(s.qty * (s.cost || 0))}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+                  <p style={{ textAlign: 'right' }}>
+                    <strong style={{ background: '#FFEB3B', padding: '2px 8px', borderRadius: 4 }}>
+                      มูลค่าสต็อกรวม: {fmt(filteredTotalValue)} บาท
+                    </strong>
+                  </p>
+                </>
+              )}
             </div>,
             document.body,
           )}

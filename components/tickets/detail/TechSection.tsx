@@ -22,6 +22,7 @@ export function TechSection({
   technicians,
   setTechnicians,
   updateActualQty,
+  updateReworkQty,
   confirmInstall,
   shareQcAlbum,
   shopName,
@@ -33,6 +34,8 @@ export function TechSection({
   technicians: string[];
   setTechnicians: (v: string[]) => void;
   updateActualQty: (idx: number, productName: string, newQty: string) => void;
+  /** ในจำนวนที่ใช้จริง เป็นของงานแก้เท่าไหร่ (migration 0091). */
+  updateReworkQty?: (idx: number, productName: string, newQty: string) => void;
   confirmInstall: () => void;
   shareQcAlbum: () => void;
   shopName: (id: string) => string;
@@ -41,6 +44,7 @@ export function TechSection({
   /** Mints a signed URL so a stored QC photo can be previewed. */
   attachmentUrlAction?: (path: string) => Promise<{ url?: string; error?: string }>;
 }) {
+  const isRework = !!t.extras?.['แก้งาน']?.checked;
   const [showQcPreview, setShowQcPreview] = useState(false);
 
   /**
@@ -298,6 +302,11 @@ export function TechSection({
           )}
         </div>
       )}
+      {/*
+        ช่อง "งานแก้" ขึ้นเฉพาะใบที่ติ๊กแก้งานไว้ — อ่านจากใบงาน ไม่ใช่จาก
+        รายการตัวเลือก ด้วยเหตุผลเดียวกับใบพิมพ์: ใบที่ถูกตีตราว่าเป็นงานแก้
+        แล้ว ต้องคงตราไว้แม้มีคนลบ "แก้งาน" ออกจากรายการตัวเลือกทีหลัง
+      */}
       {[...new Set(t.items.filter(isFilled).map((i) => i.category))].map((cat) => {
         const catItems = t.items.filter((i) => isFilled(i) && i.category === cat);
         const techList = (t.techByCategory && t.techByCategory[cat]) || [];
@@ -388,6 +397,26 @@ export function TechSection({
                           onChange={(e) => updateActualQty(realIdx, prod, e.target.value)}
                           className="field text-xs px-2.5 py-1.5 w-24 flex-shrink-0"
                         />
+                        {/*
+                          ขึ้นเฉพาะใบที่ติ๊กแก้งานไว้ (migration 0091).
+
+                          ใบงานเกือบทั้งหมดไม่ใช่งานแก้ ช่องที่ขึ้นทุกใบคือช่อง
+                          ที่ช่างต้องอ่านผ่านทุกครั้งตลอดไป เพื่อเว้นว่างไว้
+
+                          เป็น "ในจำนวนนั้น" ไม่ใช่ "เพิ่มจากจำนวนนั้น" — ยอดที่
+                          ตัดสต็อกยังเป็นช่องซ้ายมือตัวเดียว
+                        */}
+                        {isRework && updateReworkQty && (
+                          <input
+                            type="number"
+                            placeholder="งานแก้"
+                            aria-label={`ในจำนวนนั้น เป็นงานแก้ ${prod}`}
+                            value={(it.reworkQtyMap && it.reworkQtyMap[prod]) || ''}
+                            onChange={(e) => updateReworkQty(realIdx, prod, e.target.value)}
+                            className="field text-xs px-2.5 py-1.5 w-24 flex-shrink-0"
+                            style={{ borderColor: '#D8A83A' }}
+                          />
+                        )}
                       </div>
                     );
                   });

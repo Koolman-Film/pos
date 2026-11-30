@@ -111,6 +111,8 @@ export function TicketDetailClient({
     extras: Record<string, unknown>;
     techByCategory: Record<string, string[]>;
     actualQty: Record<string, number>[];
+    /** ในจำนวนข้างบน เป็นของงานแก้เท่าไหร่ (migration 0091). */
+    reworkQty?: Record<string, number>[];
   }) => Promise<SaveResult>;
   finnixDocAction?: (input: {
     ticketId: string;
