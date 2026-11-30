@@ -25,6 +25,7 @@ import { fmt, fmtThaiDate } from '@/lib/domain/format';
 import {
   buildStockReport,
   LOW_SQFT,
+  REORDER_CATEGORY,
   type ReportMovement,
   type ReworkByTicket,
 } from '@/lib/domain/stockReport';
@@ -723,12 +724,9 @@ export function StockModule({
       'ยกมา (ตร.ฟ.)': r.sqft.opening,
       'รับเข้า (ตร.ฟ.)': r.sqft.received,
       'ใช้ปกติ (ตร.ฟ.)': r.sqft.usedNormal,
-      'คัน (ใช้ปกติ)': r.carsNormal,
       'งานแก้ไข/ของเสีย (ตร.ฟ.)': r.sqft.usedRework,
-      'คัน (งานแก้ไข/ของเสีย)': r.carsRework,
       'ใช้ไปรวม (ตร.ฟ.)': r.sqft.used,
       'คงเหลือ (ตร.ฟ.)': r.sqft.closing,
-      'จำนวนคันทั้งหมด (ไม่ซ้ำ)': r.cars,
       หน่วยหลัก: r.subUnit,
       หน่วยที่สั่งซื้อ: r.sellUnit,
       'ยกมา (หน่วยสั่งซื้อ)': r.opening,
@@ -737,8 +735,38 @@ export function StockModule({
       'คงเหลือ (หน่วยสั่งซื้อ)': r.closing,
       ต้องเบิก: r.reorder ? 'ให้เบิก' : '',
     }));
+    /*
+      จำนวนคันอยู่คนละชีต ไม่ใช่คอลัมน์ในชีตสินค้า.
+
+      รถคันเดียวใช้สินค้าได้หลายชนิด ถ้าคันไปอยู่ในแถวของสินค้า คนที่ sum
+      คอลัมน์นั้นใน Excel จะได้จำนวนรถที่มากกว่าความจริง โดยไม่มีอะไรเตือน
+    */
+    const cars = [...new Set(report.rows.map((r) => r.product.category))]
+      .sort((a, b) => a.localeCompare(b, 'th'))
+      .map((cat) => {
+        const catRows = report.rows.filter((r) => r.product.category === cat);
+        return {
+          ชนิดสินค้า: cat,
+          'ใช้ปกติ (คัน)': new Set(catRows.flatMap((r) => r.ticketsNormal)).size,
+          'งานแก้ไข/ของเสีย (คัน)': new Set(catRows.flatMap((r) => r.ticketsRework)).size,
+          'ทั้งหมด (คัน ไม่ซ้ำ)': new Set(
+            catRows.flatMap((r) => [...r.ticketsNormal, ...r.ticketsRework]),
+          ).size,
+        };
+      })
+      .filter((r) => r['ทั้งหมด (คัน ไม่ซ้ำ)'] > 0);
+    cars.push({
+      ชนิดสินค้า: 'รวมทุกหมวด',
+      'ใช้ปกติ (คัน)': new Set(report.rows.flatMap((r) => r.ticketsNormal)).size,
+      'งานแก้ไข/ของเสีย (คัน)': new Set(report.rows.flatMap((r) => r.ticketsRework)).size,
+      'ทั้งหมด (คัน ไม่ซ้ำ)': new Set(
+        report.rows.flatMap((r) => [...r.ticketsNormal, ...r.ticketsRework]),
+      ).size,
+    });
+
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'สรุปสต็อก');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cars), 'จำนวนคัน');
     XLSX.writeFile(wb, `stock-report-${ledgerFilter.from}-${ledgerFilter.to}.xlsx`);
   }
 
@@ -2472,7 +2500,7 @@ export function StockModule({
                                 <th className="sec-order" colSpan={2}>
                                   1. ของเข้า
                                 </th>
-                                <th className="sec-pay" colSpan={4}>
+                                <th className="sec-pay" colSpan={2}>
                                   2. ใช้ไป
                                 </th>
                                 <th className="sec-bal" colSpan={2}>
@@ -2491,13 +2519,7 @@ export function StockModule({
                                   ใช้ปกติ
                                 </th>
                                 <th className="sec-pay" style={{ textAlign: 'right' }}>
-                                  คัน
-                                </th>
-                                <th className="sec-pay" style={{ textAlign: 'right' }}>
                                   งานแก้ไข/ของเสีย
-                                </th>
-                                <th className="sec-pay" style={{ textAlign: 'right' }}>
-                                  คัน
                                 </th>
                                 <th className="sec-bal" style={{ textAlign: 'right' }}>
                                   คงเหลือ
@@ -2522,13 +2544,7 @@ export function StockModule({
                                     {fmt(r.sqft.usedNormal)}
                                   </td>
                                   <td className="sec-pay" style={{ textAlign: 'right' }}>
-                                    {r.carsNormal || '-'}
-                                  </td>
-                                  <td className="sec-pay" style={{ textAlign: 'right' }}>
                                     {fmt(r.sqft.usedRework)}
-                                  </td>
-                                  <td className="sec-pay" style={{ textAlign: 'right' }}>
-                                    {r.carsRework || '-'}
                                   </td>
                                   {/* ตัวหนาเพราะเป็นคอลัมน์เดียวที่คนเปิดรายงานนี้มาหา */}
                                   <td
@@ -2551,15 +2567,8 @@ export function StockModule({
                                 <td className="sec-pay" style={{ textAlign: 'right' }}>
                                   {fmt(catRows.reduce((a, r) => a + r.sqft.usedNormal, 0))}
                                 </td>
-                                {/* คันที่ไม่ซ้ำกัน ไม่ใช่ผลบวกของทุกแถว */}
-                                <td className="sec-pay" style={{ textAlign: 'right' }}>
-                                  {new Set(catRows.flatMap((r) => r.ticketsNormal)).size || '-'}
-                                </td>
                                 <td className="sec-pay" style={{ textAlign: 'right' }}>
                                   {fmt(catRows.reduce((a, r) => a + r.sqft.usedRework, 0))}
-                                </td>
-                                <td className="sec-pay" style={{ textAlign: 'right' }}>
-                                  {new Set(catRows.flatMap((r) => r.ticketsRework)).size || '-'}
                                 </td>
                                 <td className="sec-bal" style={{ textAlign: 'right' }}>
                                   {fmt(catClosing)}
@@ -2571,9 +2580,62 @@ export function StockModule({
                         </div>
                       );
                     })}
+                  {/*
+                    จำนวนคันอยู่ท้ายรายงาน ไม่ใช่ในแถวสินค้า — รถคันเดียวใช้
+                    สินค้าได้หลายชนิด (ร้านแจ้ง 30 พ.ย. 2569)
+                  */}
+                  <h3>จำนวนคัน / ใบงาน (นับใบงานที่ไม่ซ้ำกัน)</h3>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>ชนิดสินค้า</th>
+                        <th style={{ textAlign: 'right' }}>ใช้ปกติ</th>
+                        <th style={{ textAlign: 'right' }}>งานแก้ไข/ของเสีย</th>
+                        <th style={{ textAlign: 'right' }}>ทั้งหมด</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...new Set(report.rows.map((r) => r.product.category))]
+                        .sort((a, b) => a.localeCompare(b, 'th'))
+                        .map((cat) => {
+                          const catRows = report.rows.filter((r) => r.product.category === cat);
+                          const n = new Set(catRows.flatMap((r) => r.ticketsNormal)).size;
+                          const w = new Set(catRows.flatMap((r) => r.ticketsRework)).size;
+                          const all = new Set(
+                            catRows.flatMap((r) => [...r.ticketsNormal, ...r.ticketsRework]),
+                          ).size;
+                          if (all === 0) return null;
+                          return (
+                            <tr key={cat}>
+                              <td>{cat}</td>
+                              <td style={{ textAlign: 'right' }}>{n || '-'}</td>
+                              <td style={{ textAlign: 'right' }}>{w || '-'}</td>
+                              <td style={{ textAlign: 'right', fontWeight: 'bold' }}>{all}</td>
+                            </tr>
+                          );
+                        })}
+                      <tr style={{ fontWeight: 'bold' }}>
+                        <td>รวมทุกหมวด</td>
+                        <td style={{ textAlign: 'right' }}>
+                          {new Set(report.rows.flatMap((r) => r.ticketsNormal)).size || '-'}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          {new Set(report.rows.flatMap((r) => r.ticketsRework)).size || '-'}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          {
+                            new Set(
+                              report.rows.flatMap((r) => [...r.ticketsNormal, ...r.ticketsRework]),
+                            ).size
+                          }
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                   <p style={{ fontSize: 10 }}>
-                    ตัวเลขเป็นตารางฟุต · สินค้าที่ไม่มีความเคลื่อนไหวในช่วงนี้ แสดงยอดคงเหลือ ณ
-                    ปัจจุบัน · “ให้เบิก” = คงเหลือต่ำกว่า {LOW_SQFT} ตร.ฟ.
+                    ตัวเลขเป็นตารางฟุต · รถคันเดียวใช้สินค้าได้หลายชนิด จำนวนคันรายหมวดจึงบวกกัน
+                    ไม่ได้ · สินค้าที่ไม่มีความเคลื่อนไหวในช่วงนี้ แสดงยอดคงเหลือ ณ ปัจจุบัน ·
+                    “ให้เบิก” = {REORDER_CATEGORY} คงเหลือต่ำกว่า {LOW_SQFT} ตร.ฟ.
                   </p>
                 </>
               ) : (
