@@ -23,6 +23,13 @@ export type TicketItem = {
   interested?: string;
   interestedPrice?: number | string;
   actualQtyMap?: Record<string, number | string>;
+  /**
+   * ในจำนวนที่ใช้จริง เป็นของงานแก้เท่าไหร่ (migration 0091).
+   *
+   * "ส่วนหนึ่งของ" ไม่ใช่ "เพิ่มจาก" — `actualQtyMap` ยังเป็นยอดรวมที่ตัดไป
+   * ทั้งหมดเหมือนเดิม สต็อกจึงเดินตามตัวนั้นตัวเดียว ไม่มีการตัดซ้ำ
+   */
+  reworkQtyMap?: Record<string, number | string>;
   autoInsurance?: boolean;
   /**
    * รายได้สาขา หรือ รับแทน Finnix — ทีละรายการ (migration 0068).
@@ -527,6 +534,8 @@ export type TicketSavePayload = {
      * movement (see lib/stock/movements.ts).
      */
     actualQty: Record<string, number>;
+    /** ในจำนวนข้างบน เป็นของงานแก้เท่าไหร่ (migration 0091). */
+    reworkQty: Record<string, number>;
     /** รายได้สาขา / รับแทน Finnix สำหรับรายการนี้ (migration 0068). */
     revenueKind: RevenueKind;
     /** เลขที่เอกสาร PEAK ของรายการนี้ (migration 0073). */

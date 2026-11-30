@@ -220,6 +220,8 @@ export function TicketDetail({
     extras: Record<string, unknown>;
     techByCategory: Record<string, string[]>;
     actualQty: Record<string, number>[];
+    /** ในจำนวนข้างบน เป็นของงานแก้เท่าไหร่ (migration 0091). */
+    reworkQty?: Record<string, number>[];
   }) => Promise<SaveResult>;
   /** เลขที่เอกสาร PEAK ของแต่ละรายการ — its own write, allowed on a closed ticket (0073). */
   finnixDocAction?: (input: {
@@ -419,6 +421,7 @@ export function TicketDetail({
       extras: payload.extras,
       techByCategory: payload.techByCategory,
       actualQty: payload.items.map((i) => i.actualQty),
+      reworkQty: payload.items.map((i) => i.reworkQty),
     });
     setSavingTech(false);
     if (!result.ok) {
@@ -1181,6 +1184,19 @@ export function TicketDetail({
     }
     const items = [...t.items];
     items[idx] = { ...it, actualQtyMap: { ...currentMap, [productName]: newQty } };
+    setT({ ...t, items });
+  }
+
+  /**
+   * ในจำนวนที่ใช้จริง เป็นของงานแก้เท่าไหร่ (migration 0091).
+   *
+   * ไม่แตะ `setStock` เหมือน `updateActualQty` เพราะตัวเลขนี้ไม่ได้ตัดสต็อก
+   * เพิ่ม — มันอธิบายยอดที่ตัดไปแล้วว่าส่วนไหนเป็นของงานแก้
+   */
+  function updateReworkQty(idx: number, productName: string, newQty: string) {
+    const it = t.items[idx];
+    const items = [...t.items];
+    items[idx] = { ...it, reworkQtyMap: { ...(it.reworkQtyMap || {}), [productName]: newQty } };
     setT({ ...t, items });
   }
   function addPayment() {
@@ -2022,6 +2038,7 @@ export function TicketDetail({
                     technicians={options.technicians}
                     setTechnicians={opt('technicians')}
                     updateActualQty={updateActualQty}
+                    updateReworkQty={updateReworkQty}
                     confirmInstall={confirmInstall}
                     shareQcAlbum={shareQcAlbum}
                     shopName={shopName}

@@ -229,6 +229,52 @@ export default async function StockPage({
       .order('id', { ascending: false })
       .range(from, to);
   };
+  /*
+    รายงานสต็อกอ่านการเคลื่อนไหว "ทุกประเภท" ของช่วงที่เลือก (ร้านขอ 30 พ.ย. 2569).
+
+    ตัวกรองประเภทมีไว้ให้คนไล่ดูเฉพาะเรื่องที่สนใจในตารางประวัติ แต่ยอดยกมา/
+    รับเข้า/ใช้ไป ต้องนับทุกประเภท ไม่งั้นสี่ตัวเลขจะบวกลบกันไม่ลงตัว — จึงเป็น
+    คนละคำถาม และเป็นคนละคำสั่งอ่าน
+
+    ต้องเลือกช่วงเวลาก่อนถึงจะมีรายงาน: "ยกมา" ไม่มีความหมายถ้าไม่มีวันเริ่มต้น
+    และการเดาช่วงให้เอง คือการให้ตัวเลขที่ไม่มีใครสั่ง
+  */
+  const reportPeriod = !!(ledgerFilter.from && ledgerFilter.to);
+  const reportMovements = reportPeriod
+    ? await fetchAllRows((from, to) => {
+        let q = supabase
+          .from('stock_movements')
+          .select('item_name, shop_id, kind, document_id, change, qty_before, qty_after, moved_at');
+        if (ledgerFilter.shops.length) q = q.in('shop_id', ledgerFilter.shops);
+        if (ledgerFilter.names.length) q = q.in('item_name', ledgerFilter.names);
+        if (ledgerIds) q = q.in('stock_id', ledgerIds);
+        if (fromISO) q = q.gte('moved_at', fromISO);
+        if (toISO) q = q.lte('moved_at', toISO);
+        return q
+          .order('moved_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to);
+      }, 'stock_movements (report)')
+    : [];
+
+  /*
+    ของที่ใช้ไปกับงานแก้ อ่านจากใบงาน ไม่ใช่จากสมุดบัญชี (migration 0091).
+
+    สมุดบัญชีรู้แค่ว่าตัดให้ใบงานไหน ส่วนการแบ่งว่าเป็นของงานแรกหรืองานแก้
+    เป็นตัวเลขที่ช่างกรอกไว้ในใบนั้น — แถวที่ไม่มีงานแก้ไม่ถูกดึงมาเลย
+  */
+  const { data: reworkRows } = reportPeriod
+    ? await supabase.from('ticket_items').select('ticket_id, rework_qty').neq('rework_qty', '{}')
+    : { data: [] };
+  const reworkByTicket: Record<string, Record<string, number>> = {};
+  for (const r of reworkRows ?? []) {
+    const map = (r.rework_qty ?? {}) as Record<string, number>;
+    const into = (reworkByTicket[r.ticket_id] ??= {});
+    // ใบงานหนึ่งใบมีหลายบรรทัด และหลายบรรทัดอ้างสินค้าตัวเดียวกันได้
+    for (const [name, qty] of Object.entries(map))
+      into[name] = (into[name] ?? 0) + Number(qty || 0);
+  }
+
   const moveRows = ledgerFiltered
     ? await fetchAllRows((from, to) => ledgerQuery(from, to), 'stock_movements')
     : (await ledgerQuery(0, LEDGER_RECENT - 1)).data;
@@ -327,6 +373,17 @@ export default async function StockPage({
       insurancePlans={insurancePlans}
       movements={movements}
       suppliers={suppliers}
+      reportMovements={reportMovements.map((m) => ({
+        itemName: m.item_name,
+        shop: m.shop_id,
+        kind: m.kind,
+        documentId: m.document_id ?? '',
+        change: Number(m.change || 0),
+        qtyBefore: Number(m.qty_before || 0),
+        qtyAfter: Number(m.qty_after || 0),
+        movedAt: m.moved_at,
+      }))}
+      reworkByTicket={reworkByTicket}
       ledgerFilter={ledgerFilter}
       /* บอกตรง ๆ ว่ากองนี้ถูกตัด ไม่ใช่ปล่อยให้เข้าใจว่าเท่านี้คือทั้งหมด */
       ledgerCapped={!ledgerFiltered && movements.length >= LEDGER_RECENT}
