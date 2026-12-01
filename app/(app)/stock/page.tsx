@@ -148,7 +148,9 @@ export default async function StockPage({
     (from, to) =>
       supabase
         .from('withdrawals')
-        .select('id, item, shop_id, qty, type, status, withdrawn_by, withdrawn_at')
+        .select(
+          'id, item, shop_id, qty, type, status, withdrawn_by, withdrawn_at, reason, ticket_id',
+        )
         .order('withdrawn_at', { ascending: false })
         .order('id', { ascending: false })
         .range(from, to),
@@ -163,6 +165,26 @@ export default async function StockPage({
     by: w.withdrawn_by,
     date: fmtThaiDate(w.withdrawn_at ? new Date(w.withdrawn_at) : null),
     status: w.status,
+    reason: w.reason ?? '',
+    ticketId: w.ticket_id ?? '',
+  }));
+
+  /*
+    ใบงานที่ยังเปิดอยู่ — ตัวเลือกตอนเบิกของไปใช้กับงานลูกค้า (0093).
+
+    เอาเฉพาะที่ยังไม่ปิด เพราะการเบิกของให้งานที่ส่งมอบไปแล้วเป็นเรื่องผิดปกติ
+    และรายการที่ยาวเกินจำเป็นทำให้หาใบที่ต้องการยากขึ้น
+  */
+  const { data: openTicketRows } = await supabase
+    .from('tickets')
+    .select('id, customer_name, plate, status')
+    .not('status', 'in', '("ส่งมอบแล้ว","ยกเลิกนัด")')
+    .order('drop_off_date', { ascending: false })
+    .limit(300);
+  const openTickets = (openTicketRows ?? []).map((t) => ({
+    id: t.id,
+    customer: t.customer_name ?? '',
+    plate: t.plate ?? '',
   }));
 
   const [productCategories, carTypes, filmPositions, wrapPositions] = await Promise.all([
@@ -359,6 +381,7 @@ export default async function StockPage({
     <StockModule
       stock={stock}
       withdrawals={withdrawals}
+      openTickets={openTickets}
       initialSearch={typeof params.q === 'string' ? params.q : undefined}
       caps={caps}
       canSeeStockPrices={canSeeStockPrices}

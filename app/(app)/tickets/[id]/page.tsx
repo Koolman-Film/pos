@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 
 import { TicketDetailClient } from '@/components/tickets/TicketDetailClient';
 import { getSessionContext } from '@/lib/auth/session';
+import { fmtThaiDate } from '@/lib/domain/format';
 import { loadPayAccounts } from '@/lib/money/payAccounts';
 import { createClient } from '@/lib/supabase/server';
 
@@ -38,6 +39,29 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const session = await getSessionContext();
 
   const supabase = await createClient();
+
+  /*
+    การเบิกใช้ภายในที่ผูกกับใบงานนี้ (0093).
+
+    อ่านที่นี่ ไม่ใช่ใน loadTicket เพราะมันไม่ใช่ส่วนหนึ่งของใบงาน — เป็นของที่
+    ออกจากคลังไปเพื่องานนี้ และ RLS ของตาราง withdrawals กรองสาขาให้เองอยู่แล้ว
+  */
+  const { data: wdRows } = await supabase
+    .from('withdrawals')
+    .select('id, item, qty, type, status, withdrawn_by, withdrawn_at, reason')
+    .eq('ticket_id', id)
+    .order('withdrawn_at', { ascending: false })
+    .order('id', { ascending: false });
+  const withdrawals = (wdRows ?? []).map((w) => ({
+    id: w.id,
+    item: w.item,
+    qty: Number(w.qty || 0),
+    type: w.type,
+    by: w.withdrawn_by,
+    date: fmtThaiDate(w.withdrawn_at ? new Date(w.withdrawn_at) : null),
+    status: w.status,
+    reason: w.reason ?? '',
+  }));
   const [ticket, shops, statuses, registries, payAccounts] = await Promise.all([
     loadTicket(id),
     loadShops(),
@@ -73,6 +97,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
       currentUserName={session.name}
       initialOptions={registries.options}
       initialStock={registries.stock}
+      withdrawals={withdrawals}
       initialCarModels={registries.carModels}
       initialPriceMatrix={registries.priceMatrix}
       filmPriceMatrix={registries.filmPriceMatrix}

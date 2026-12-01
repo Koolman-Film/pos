@@ -127,6 +127,7 @@ export function TicketDetail({
   currentUserName,
   initialOptions,
   initialStock,
+  withdrawals = [],
   initialCarModels,
   initialPriceMatrix,
   filmPriceMatrix,
@@ -172,6 +173,17 @@ export function TicketDetail({
   currentUserName: string;
   initialOptions: Options;
   initialStock: StockRow[];
+  /** การเบิกใช้ภายในที่ผูกกับใบงานนี้ — อ่านอย่างเดียว (0093). */
+  withdrawals?: {
+    id: number;
+    item: string;
+    qty: number;
+    type: string;
+    by: string;
+    date: string;
+    status: string;
+    reason: string;
+  }[];
   initialCarModels: CarModel[];
   initialPriceMatrix: PriceMatrixRow[];
   filmPriceMatrix: FilmPriceRow[];
@@ -1993,6 +2005,52 @@ export function TicketDetail({
             ของใบงาน และคำถามเรื่องงานที่ปิดไปแล้วก็ยังโทรเข้ามาอยู่ดี
             ฐานข้อมูลก็ไม่ได้กันไว้เหมือนกัน (0082)
           */}
+              {/*
+                การเบิกใช้ภายในที่ผูกกับใบงานนี้ (0093, ร้านแจ้ง 1 ธ.ค. 2569).
+
+                อ่านอย่างเดียว การเบิกเกิดที่หน้าสต็อก ที่นี่คือการตอบคำถาม
+                "ใบนี้มีของออกจากคลังไปด้วยไหม" ซึ่งก่อนหน้านี้ตอบไม่ได้เลย
+                นอกจากไปไล่ดูประวัติการเบิกทั้งร้าน
+              */}
+              {withdrawals.length > 0 && (
+                <div className="card p-4 mb-3">
+                  <p className="text-sm font-semibold mb-2">
+                    เบิกใช้ภายในสำหรับใบงานนี้
+                    <span
+                      className="text-xs font-normal ml-2"
+                      style={{ color: 'var(--ink-faint)' }}
+                    >
+                      {withdrawals.length} รายการ
+                    </span>
+                  </p>
+                  <div className="flex flex-col gap-2">
+                    {withdrawals.map((w) => (
+                      <div
+                        key={w.id}
+                        className="flex items-start justify-between gap-3 flex-wrap pb-2"
+                        style={{ borderBottom: '1px solid var(--line)' }}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium">
+                            {w.item} <span style={{ color: '#B23A48' }}>-{w.qty}</span>
+                          </p>
+                          <p className="text-xs mt-0.5" style={{ color: 'var(--ink-soft)' }}>
+                            {w.type} &middot; {w.by} &middot; {w.date}
+                          </p>
+                          {w.reason && <p className="text-xs mt-0.5">{w.reason}</p>}
+                        </div>
+                        <span
+                          className="text-xs flex-shrink-0"
+                          style={{ color: 'var(--ink-soft)' }}
+                        >
+                          {w.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {memoAddAction && memoDeleteAction && (
                 <MemoSection
                   /*

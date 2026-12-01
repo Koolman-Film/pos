@@ -37,6 +37,7 @@ export function TicketDetailClient({
   currentUserName,
   initialOptions,
   initialStock,
+  withdrawals,
   initialCarModels,
   initialPriceMatrix,
   filmPriceMatrix,
@@ -77,6 +78,17 @@ export function TicketDetailClient({
   currentUserName: string;
   initialOptions: Record<OptionListName, string[]>;
   initialStock: StockRow[];
+  /** การเบิกใช้ภายในที่ผูกกับใบงานนี้ — อ่านอย่างเดียว (0093). */
+  withdrawals?: {
+    id: number;
+    item: string;
+    qty: number;
+    type: string;
+    by: string;
+    date: string;
+    status: string;
+    reason: string;
+  }[];
   initialCarModels: CarModel[];
   initialPriceMatrix: PriceMatrixRow[];
   filmPriceMatrix: FilmPriceRow[];
@@ -180,6 +192,7 @@ export function TicketDetailClient({
       currentUserName={currentUserName}
       initialOptions={initialOptions}
       initialStock={initialStock}
+      withdrawals={withdrawals}
       initialCarModels={initialCarModels}
       initialPriceMatrix={initialPriceMatrix}
       filmPriceMatrix={filmPriceMatrix}
