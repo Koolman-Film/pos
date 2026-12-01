@@ -144,6 +144,17 @@ export default async function AccountingPage() {
     .filter((o) => o.list_key === 'expense_categories')
     .map((o) => o.value);
   /*
+    หมวดใหญ่ของงบกำไรขาดทุน สำหรับแสดงข้างตัวเลือก (0098).
+
+    รายการเรียงตาม sort_order ซึ่งคือลำดับในงบอยู่แล้ว ป้ายนี้จึงเป็นหัวข้อ
+    ของกลุ่มที่กำลังไล่อ่าน ไม่ใช่ข้อมูลซ้ำ
+  */
+  const expenseCategoryGroups = Object.fromEntries(
+    (optionRows ?? [])
+      .filter((o) => o.list_key === 'expense_categories' && o.group_name)
+      .map((o) => [o.value, o.group_name]),
+  );
+  /*
     ชื่อบัญชีมาก่อน แล้วค่อยตามด้วยรายการเดิม.
 
     Accounts first because those are the picks that reconcile, and duplicates
@@ -164,6 +175,7 @@ export default async function AccountingPage() {
       expenses={expenses}
       pettyCash={pettyCash}
       expenseCategories={expenseCategories}
+      expenseCategoryGroups={expenseCategoryGroups}
       paymentSources={paymentSources}
       canAddExpense={session.canDo('accounting.addExpense')}
       canTopupCash={session.canDo('accounting.topupCash')}
