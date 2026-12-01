@@ -1,9 +1,9 @@
-# Release runbook — post-trial fixes (migrations 0012–0092)
+# Release runbook — post-trial fixes (migrations 0012–0093)
 
 Branch: `claude/service-schedule-compact` (pushed to origin)
 
 ชุดแรกของไฟล์นี้คือ 0012–0037 ที่ออกมาจากการทดลองใช้ ตั้งแต่นั้นมีงานตามมาอีก
-หลายชุดจนถึง 0092 ทุกชุดใช้ runbook เดียวกันนี้ และ `release-GO-LIVE.sql` รวม
+หลายชุดจนถึง 0093 ทุกชุดใช้ runbook เดียวกันนี้ และ `release-GO-LIVE.sql` รวม
 ไว้ให้หมดแล้ว
 
 This is the batch that came out of the shop's trial run. [DEPLOYMENT.md](./DEPLOYMENT.md)
@@ -38,7 +38,7 @@ npx supabase db push                     # applies 0012 … 0037 only
 ### ขึ้นระบบจริง: ไฟล์เดียวจบ
 
 `supabase/release-GO-LIVE.sql` รวมลำดับที่ 3 ถึง 74 ในตารางข้างล่าง
-(`release-0019` … `release-0092` และ `repair-categories-and-services.sql`)
+(`release-0019` … `release-0093` และ `repair-categories-and-services.sql`)
 ไว้ในไฟล์เดียว เปิด SQL Editor วางทั้งไฟล์แล้วกด Run ครั้งเดียว
 
 ปลอดภัยเมื่อรันซ้ำ ทดสอบด้วยการรันสองรอบติดกันบนฐานข้อมูลที่มีทุกอย่างครบแล้ว
@@ -132,10 +132,11 @@ it twice changes nothing, and each records its versions in
 | 71    | `supabase/release-0090.sql`                   | a normal connection                                 |
 | 72    | `supabase/release-0091.sql`                   | a normal connection                                 |
 | 73    | `supabase/release-0092.sql`                   | a normal connection                                 |
-| 74    | `supabase/repair-categories-and-services.sql` | a normal connection                                 |
+| 74    | `supabase/release-0093.sql`                   | a normal connection                                 |
+| 75    | `supabase/repair-categories-and-services.sql` | a normal connection                                 |
 
 `release-0019.sql` is separate because 0019 was written after the first file had
-already been handed over. If nothing has been run yet, running all thirty-seven in order
+already been handed over. If nothing has been run yet, running all seventy-six in order
 is still correct.
 
 `release-0030.sql` is numbered 0 because it is the one file that is urgent and
@@ -548,6 +549,31 @@ In this order, as an admin:
     _ยังไม่มีการบันทึก/ล็อกยอดจ่ายรายเดือน_ — ตารางนี้คำนวณสดจากข้อมูลจริง
     ทุกครั้งที่เปิด ถ้าแก้ PO ย้อนหลัง ตัวเลขเดือนเก่าจะขยับตาม ถ้าต้องการให้
     ปิดยอดแล้วล็อกไว้ ต้องทำเพิ่ม
+
+29. **เหตุผลการเบิก และใบงานที่เกี่ยวข้อง (0093)** — ต้องรัน `release-0093.sql` ก่อน
+
+    เปิด **สต็อกสินค้า** → **เบิกใช้ภายใน** ฟอร์มจะมีช่อง **เหตุผล** (เหมือนเดิม)
+    และช่องใหม่ **เลขที่ใบงาน (ถ้าเบิกไปใช้กับงานลูกค้า)** ซึ่งพิมพ์ค้นหาได้
+
+    ตรวจว่า:
+
+    - ลองเบิกหนึ่งรายการ ใส่เหตุผล **แล้วไม่ผูกใบงาน** → ในประวัติต้องเห็น
+      เหตุผลเป็นบรรทัดของตัวเอง ใต้ชื่อคนเบิก — **ก่อน 0093 ช่องนี้กรอกแล้วหาย**
+      ทุกครั้ง ร้านจึงต้องเดินไปถามคนเบิก
+    - ลองเบิกอีกรายการ **ผูกกับใบงานจริง** → ในประวัติต้องมีเลขใบงานเป็นลิงก์
+      กดแล้วไปที่ใบงานนั้น และในใบงานต้องมีการ์ด **เบิกใช้ภายในสำหรับใบงานนี้**
+      ขึ้นเหนือช่องบันทึกช่วยจำ
+    - การ์ดในใบงาน **อ่านอย่างเดียว** การเบิกทำที่หน้าสต็อกเหมือนเดิม
+
+    **ของเก่าที่เบิกไปแล้วจะไม่มีเหตุผล** — คอลัมน์นี้เพิ่งมี ค่าตั้งต้นเป็นค่าว่าง
+    และระบบไม่เดาให้ รายการเก่าจะแสดงเหมือนเดิมทุกประการ
+
+    **เลขใบงานที่ไม่มีอยู่จริง ไม่ทำให้การเบิกล้มเหลว** — ระบบจะบันทึกการเบิกไว้
+    โดยไม่ผูกใบงาน เพราะของออกจากชั้นไปแล้วตอนกดบันทึก การปฏิเสธเพราะพิมพ์เลขผิด
+    จะทำให้สต็อกในระบบไม่ตรงกับของจริงทันที
+
+    **ลบใบงานทิ้ง ใบเบิกยังอยู่** (`on delete set null`) ไม่ใช่ลบตาม — ใบงานหาย
+    ไม่ได้แปลว่าของที่เบิกไปแล้วกลับขึ้นชั้น
 
 ## 4. หลังขึ้นระบบ — งานที่ต้องทำด้วยมือ
 

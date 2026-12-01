@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -91,6 +92,10 @@ export type Withdrawal = {
   by: string;
   date: string;
   status: string;
+  /** เบิกไปทำอะไร (0093) — ก่อนหน้านี้ฟอร์มถามแล้วทิ้ง. */
+  reason?: string;
+  /** ใบงานที่เกี่ยวข้อง — ว่าง = เบิกใช้ในร้าน (0093). */
+  ticketId?: string;
 };
 
 /**
@@ -157,7 +162,13 @@ type StockActions = {
   receiveDelivery?: (input: any) => Promise<{ ok: boolean; received: number; error?: string }>;
   bulkImport?: (rows: any[]) => Promise<void>;
   adjustStock?: (input: { id: number; counted: number }) => Promise<void>;
-  withdraw?: (input: { id: number; qty: number; type: string }) => Promise<void>;
+  withdraw?: (input: {
+    id: number;
+    qty: number;
+    type: string;
+    reason?: string;
+    ticketId?: string;
+  }) => Promise<void>;
   saveProduct?: (input: any) => Promise<void>;
   deleteProduct?: (id: number) => Promise<void>;
   setFilmPrice?: (input: FilmPriceEntry) => Promise<void>;
@@ -197,6 +208,7 @@ export function StockModule({
   insurancePlans = [],
   movements = [],
   suppliers = [],
+  openTickets = [],
   reportMovements = [],
   reworkByTicket = {},
   ledgerFilter = EMPTY_LEDGER_FILTER,
@@ -231,6 +243,8 @@ export function StockModule({
   movements?: StockMovement[];
   /** ชื่อผู้ขายที่เคยกรอกไว้ในใบส่งของ — ให้เลือกซ้ำได้ ไม่ต้องพิมพ์ใหม่ทุกครั้ง. */
   suppliers?: string[];
+  /** ใบงานที่ยังเปิดอยู่ — ให้เลือกตอนเบิกของไปใช้กับงานลูกค้า (0093). */
+  openTickets?: { id: string; customer: string; plate: string }[];
   /** การเคลื่อนไหวทุกประเภทในช่วงที่เลือก — วัตถุดิบของรายงานสต็อก. */
   reportMovements?: ReportMovement[];
   /** ของที่ใช้ไปกับงานแก้ แยกตามใบงาน (migration 0091). */
@@ -479,6 +493,7 @@ export function StockModule({
     qty: 1,
     type: 'สินค้าตัวอย่าง',
     reason: '',
+    ticketId: '',
   });
   const blankAdjust = () => ({ id: stock[0]?.id ?? 0, counted: 0, note: '' });
 
@@ -817,7 +832,13 @@ export function StockModule({
 
   async function submitWithdraw() {
     if (!wd.id) return;
-    await actions.withdraw?.({ id: wd.id, qty: Number(wd.qty), type: wd.type });
+    await actions.withdraw?.({
+      id: wd.id,
+      qty: Number(wd.qty),
+      type: wd.type,
+      reason: wd.reason,
+      ticketId: wd.ticketId,
+    });
     setPanel(null);
   }
 
@@ -1848,10 +1869,40 @@ export function StockModule({
                 <label className="text-xs" style={{ color: 'var(--ink-soft)' }}>
                   เหตุผล
                 </label>
+                {/*
+                  ช่องนี้มีมาตลอด แต่ไม่เคยถูกเก็บจนถึง 0093 — ประวัติจึงบอกได้
+                  แค่ว่าใครเบิกอะไรไป และร้านต้องเดินไปถามคนเบิกทุกครั้ง
+                */}
                 <input
+                  aria-label="เหตุผลที่เบิก"
                   value={wd.reason}
                   onChange={(e) => setWd({ ...wd, reason: e.target.value })}
+                  placeholder="เช่น ติดฟิล์มกระจกหน้าร้าน / ตัวอย่างให้ลูกค้าดู"
                   className="field w-full text-sm px-3 py-2"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-xs" style={{ color: 'var(--ink-soft)' }}>
+                  เลขที่ใบงาน (ถ้าเบิกไปใช้กับงานลูกค้า)
+                </label>
+                {/*
+                  ว่างได้ และเป็นค่าที่ถูกสำหรับการเบิกส่วนใหญ่ — ของที่เบิกไป
+                  ใช้ในร้านไม่ได้ผูกกับงานของใคร ส่วนของที่ผูก จะไปโผล่ในใบงาน
+                  นั้นเอง (0093)
+                */}
+                <SearchableSelect
+                  label="เลขที่ใบงานที่เกี่ยวข้อง"
+                  placeholder="เว้นว่างได้ ถ้าเบิกใช้ในร้าน"
+                  options={[
+                    { value: '', label: 'ไม่ผูกกับใบงาน (เบิกใช้ในร้าน)' },
+                    ...openTickets.map((t) => ({
+                      value: t.id,
+                      label: t.id,
+                      note: [t.customer, t.plate].filter(Boolean).join(' · '),
+                    })),
+                  ]}
+                  value={wd.ticketId}
+                  onChange={(v) => setWd({ ...wd, ticketId: v })}
                 />
               </div>
             </div>
@@ -2336,7 +2387,25 @@ export function StockModule({
                   </p>
                   <p className="text-xs mt-0.5" style={{ color: 'var(--ink-soft)' }}>
                     {shopName(w.shop)} &middot; {w.type} &middot; {w.by} &middot; {w.date}
+                    {w.ticketId && (
+                      <>
+                        {' '}
+                        &middot;{' '}
+                        <Link href={`/tickets/${w.ticketId}`} style={{ color: 'var(--primary)' }}>
+                          {w.ticketId}
+                        </Link>
+                      </>
+                    )}
                   </p>
+                  {/*
+                    เหตุผลอยู่บรรทัดของตัวเอง ไม่ใช่ต่อท้ายบรรทัดที่มีสี่อย่าง
+                    อยู่แล้ว — มันคือสิ่งที่ร้านเปิดหน้านี้มาหา (ร้านแจ้ง 1 ธ.ค. 2569)
+                  */}
+                  {w.reason && (
+                    <p className="text-xs mt-0.5" style={{ color: 'var(--ink)' }}>
+                      {w.reason}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   <StatusPill

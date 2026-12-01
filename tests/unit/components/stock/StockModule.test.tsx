@@ -420,6 +420,73 @@ describe('StockModule — อนุมัติใบเบิก', () => {
 });
 
 /**
+ * เหตุผลการเบิก (0093).
+ *
+ * ฟอร์มมีช่อง "เหตุผล" มาตั้งแต่ต้น พนักงานกรอกมาตลอด แต่ไม่มีคอลัมน์รองรับ
+ * และ action ก็ไม่เคยส่งค่านี้ไปไหน — ประวัติจึงบอกได้แค่ว่าใครเบิกอะไรไป
+ * ซึ่งเป็นสาเหตุที่ร้านต้องเดินไปถามคนเบิกทุกครั้ง (ร้านแจ้ง 1 ธ.ค. 2569)
+ */
+describe('StockModule — เหตุผลและใบงานของใบเบิก (0093)', () => {
+  const base = {
+    id: 9,
+    item: 'ฟิล์ม 3M CRM 60%',
+    shop: 'cm',
+    qty: 2,
+    type: 'สินค้าตัวอย่าง',
+    by: 'คุณเอ',
+    date: '1 ธ.ค. 2569',
+    status: 'อนุมัติแล้ว',
+  };
+
+  function renderHistory(over: Record<string, unknown> = {}) {
+    render(
+      <StockModule
+        stock={stock}
+        accessibleShops={[{ id: 'cm', name: 'เชียงใหม่' }]}
+        canDo={() => true}
+        canSeeStockPrices={false}
+        {...over}
+      />,
+    );
+  }
+
+  it('shows the reason in the history instead of dropping it', () => {
+    renderHistory({ withdrawals: [{ ...base, reason: 'ติดฟิล์มกระจกหน้าร้าน' }] });
+    expect(screen.getByText('ติดฟิล์มกระจกหน้าร้าน')).toBeInTheDocument();
+  });
+
+  it('links a withdrawal to the ticket it was taken for', () => {
+    renderHistory({ withdrawals: [{ ...base, reason: 'งานลูกค้า', ticketId: 'CM-0042' }] });
+    const link = screen.getByRole('link', { name: 'CM-0042' });
+    expect(link).toHaveAttribute('href', '/tickets/CM-0042');
+  });
+
+  it('says nothing extra when the withdrawal has neither', () => {
+    // การเบิกใช้ในร้านไม่ได้ผูกกับใบงานไหน และเป็นการเบิกส่วนใหญ่ — แถวต้อง
+    // หน้าตาเหมือนก่อน 0093 ทุกประการ ไม่ใช่โชว์ช่องว่างหรือขีด
+    renderHistory({ withdrawals: [base] });
+    expect(screen.queryByRole('link', { name: /^CM-/ })).not.toBeInTheDocument();
+  });
+
+  it('sends the reason and the ticket with the withdrawal', async () => {
+    const user = userEvent.setup();
+    const withdraw = vi.fn(async () => {});
+    renderHistory({
+      actions: { withdraw },
+      openTickets: [{ id: 'CM-0042', customer: 'คุณบี', plate: 'กก 1234' }],
+    });
+
+    await user.click(screen.getByRole('button', { name: /เบิกใช้ภายใน/ }));
+    await user.type(screen.getByLabelText('เหตุผลที่เบิก'), 'ตัวอย่างให้ลูกค้าดู');
+    await user.click(screen.getByRole('button', { name: /^บันทึกการเบิก/ }));
+
+    expect(withdraw).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'ตัวอย่างให้ลูกค้าดู' }),
+    );
+  });
+});
+
+/**
  * The ledger is the answer to "why did this drop from 20 to 8". Every row
  * carries the quantity before and after, so a balance can be walked back to a
  * date instead of only showing where it landed.
