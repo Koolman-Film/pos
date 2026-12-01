@@ -22,10 +22,13 @@ import { useState, useTransition } from 'react';
  */
 export function WhatsNewBar({
   count,
+  announcements = 0,
   dismissAction,
 }: {
   /** จำนวนเรื่องที่เกี่ยวกับคนนี้ — ไม่ใช่จำนวนเรื่องทั้งหมดในรุ่น. */
   count: number;
+  /** ในจำนวนนั้น เป็นประกาศของร้านกี่เรื่อง (0094). */
+  announcements?: number;
   dismissAction: () => Promise<{ ok: boolean; error?: string }>;
 }) {
   /*
@@ -50,8 +53,19 @@ export function WhatsNewBar({
       }}
     >
       <i className="fa-solid fa-wand-magic-sparkles" style={{ color: 'var(--primary)' }} />
+      {/*
+        คำพูดต้องตรงกับสิ่งที่นับจริง.
+
+        แถบนี้เคยพูดว่า "ระบบอัปเดตแล้ว" อย่างเดียว พอประกาศของร้าน (0094) มา
+        นับรวมในเลขเดียวกัน ประโยคนั้นก็กลายเป็นคำโกหกเวลาที่ไม่มีอะไรอัปเดต
+        เลย มีแต่ประกาศว่าพรุ่งนี้ปิดร้าน
+      */}
       <p className="text-sm font-semibold flex-1 min-w-[12rem]">
-        ระบบอัปเดตแล้ว · มี {count} เรื่องที่เกี่ยวกับงานของคุณ
+        {announcements < 1
+          ? `ระบบอัปเดตแล้ว · มี ${count} เรื่องที่เกี่ยวกับงานของคุณ`
+          : announcements === count
+            ? `มีประกาศจากร้าน ${count} เรื่อง`
+            : `มีประกาศจากร้าน และของใหม่ในระบบ · ${count} เรื่องที่ยังไม่ได้อ่าน`}
       </p>
       {/*
         ไม่ซ่อนแถบตอนกดลิงก์นี้ — การ setState ตรงนี้จะถอดลิงก์ออกจากหน้าจอ
@@ -59,7 +73,7 @@ export function WhatsNewBar({
         หน้าปลายทางบันทึกว่าอ่านแล้วอยู่แล้ว แถบจึงหายเองในรอบถัดไป
       */}
       <Link href="/whats-new" className="btn-primary text-xs px-3 py-1.5 rounded-lg font-semibold">
-        ดูว่าอะไรเปลี่ยน
+        {announcements > 0 ? 'เปิดอ่าน' : 'ดูว่าอะไรเปลี่ยน'}
       </Link>
       <button
         type="button"

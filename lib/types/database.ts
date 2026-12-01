@@ -1270,6 +1270,60 @@ export type Database = {
         }
         Relationships: []
       }
+      shop_notices: {
+        Row: {
+          body: string
+          created_at: string
+          created_by: string | null
+          ends_on: string | null
+          id: number
+          shop_id: string | null
+          starts_on: string
+          title: string
+          updated_at: string
+          urgent: boolean
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          ends_on?: string | null
+          id?: number
+          shop_id?: string | null
+          starts_on?: string
+          title: string
+          updated_at?: string
+          urgent?: boolean
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          ends_on?: string | null
+          id?: number
+          shop_id?: string | null
+          starts_on?: string
+          title?: string
+          updated_at?: string
+          urgent?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shop_notices_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "app_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shop_notices_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shop_info: {
         Row: {
           vat_registered: boolean
@@ -1918,6 +1972,39 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "statuses"
             referencedColumns: ["key"]
+          },
+        ]
+      }
+      user_notice_reads: {
+        Row: {
+          notice_id: number
+          read_at: string
+          user_id: string
+        }
+        Insert: {
+          notice_id: number
+          read_at?: string
+          user_id?: string
+        }
+        Update: {
+          notice_id?: number
+          read_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_notice_reads_notice_id_fkey"
+            columns: ["notice_id"]
+            isOneToOne: false
+            referencedRelation: "shop_notices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_notice_reads_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "app_users"
+            referencedColumns: ["id"]
           },
         ]
       }
