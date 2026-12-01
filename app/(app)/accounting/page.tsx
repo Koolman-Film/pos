@@ -149,6 +149,24 @@ export default async function AccountingPage() {
     รายการเรียงตาม sort_order ซึ่งคือลำดับในงบอยู่แล้ว ป้ายนี้จึงเป็นหัวข้อ
     ของกลุ่มที่กำลังไล่อ่าน ไม่ใช่ข้อมูลซ้ำ
   */
+  /*
+    ตัวอย่างเก่าสำหรับเดาหมวด (ร้านขอ 1 ธ.ค. 2569).
+
+    เอาเฉพาะรายละเอียดกับหมวด ไม่เอายอดเงินหรือเลขเอกสาร — ตัวช่วยเดาต้องการ
+    แค่ "ข้อความแบบนี้ เคยลงหมวดไหน" และของที่ไม่ส่งไปฝั่งเบราว์เซอร์ ก็รั่วไม่ได้
+
+    ดูเฉพาะรายการที่คีย์แล้วจริง ไม่ใช่ทุกแถวในฐานข้อมูล: รายการซ้ำ ๆ เดือนละครั้ง
+    ย้อนหลังสองปีก็ยังไม่ถึงพันแถว และของใหม่กว่าสะท้อนวิธีจัดหมวดปัจจุบันดีกว่า
+  */
+  const pastExpenses = ((expenseRows ?? []) as unknown as ExpenseRow[])
+    .filter((e) => e.description && e.category)
+    .slice(0, 600)
+    .map((e) => ({
+      description: e.description as string,
+      category: e.category as string,
+      paidOn: (e.paid_at as string) ?? '',
+    }));
+
   const expenseCategoryGroups = Object.fromEntries(
     (optionRows ?? [])
       .filter((o) => o.list_key === 'expense_categories' && o.group_name)
@@ -176,6 +194,7 @@ export default async function AccountingPage() {
       pettyCash={pettyCash}
       expenseCategories={expenseCategories}
       expenseCategoryGroups={expenseCategoryGroups}
+      pastExpenses={pastExpenses}
       paymentSources={paymentSources}
       canAddExpense={session.canDo('accounting.addExpense')}
       canTopupCash={session.canDo('accounting.topupCash')}
