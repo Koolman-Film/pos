@@ -285,7 +285,7 @@ export function Dashboard({
         </div>
         {canSeeDailyReport && (
           <Link
-            href="/daily-report"
+            href="/finance-report"
             className="btn-outline text-xs px-3 py-2 rounded-lg font-medium"
           >
             <i className="fa-solid fa-file-lines mr-1.5"></i>รายงานการเงินรายวัน

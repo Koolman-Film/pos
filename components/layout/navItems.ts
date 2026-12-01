@@ -51,15 +51,20 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'revenue', label: 'รายได้', icon: 'fa-sack-dollar', href: '/revenue' },
   { id: 'money', label: 'การจัดการเงิน/บัญชี', icon: 'fa-vault', href: '/money' },
   /*
-    รายงานการเงินรายวัน (migration 0074) — the owners' one-page daily brief.
-    Its own key so it can be given without the money register, and the money
-    register without it; แอดมิน and ผู้บริหาร by default.
+    รายงานการเงิน (migration 0074) — the owners' financial reports. Its own key
+    so it can be given without the money register, and the money register
+    without it; แอดมิน and ผู้บริหาร by default.
+
+    The key is still `dailyReport` although the module is now called
+    รายงานการเงิน and lives at /finance-report (ร้านขอ 1 ธ.ค. 2569). Renaming it
+    would mean a migration to re-seed role_permissions, and the shop setting the
+    same two roles again by hand, to arrive at exactly what is already true.
   */
   {
     id: 'dailyReport',
-    label: 'รายงานการเงินรายวัน',
+    label: 'รายงานการเงิน',
     icon: 'fa-file-invoice',
-    href: '/daily-report',
+    href: '/finance-report',
   },
   { id: 'permissions', label: 'จัดการสิทธิ์', icon: 'fa-user-shield', href: '/permissions' },
   /*
