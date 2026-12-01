@@ -33,7 +33,7 @@ const ROUTES = [
   { path: '/money', heading: 'การจัดการเงิน/บัญชี' },
   { path: '/customers', heading: 'ทะเบียนลูกค้า' },
   { path: '/activity', heading: 'ประวัติการใช้งาน' },
-  { path: '/daily-report', heading: 'รายงานการเงินรายวัน' },
+  { path: '/finance-report', heading: 'รายงานการเงินรายวัน' },
 ];
 
 test('every route renders for an admin with no errors', async ({ page }) => {

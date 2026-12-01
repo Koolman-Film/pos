@@ -45,8 +45,8 @@ function revalidateMoneyScreens() {
   revalidatePath('/accounting');
   revalidatePath('/money');
   revalidatePath('/dashboard');
-  // รายงานการเงินรายวัน สรุปจากกระแสเงินชุดเดียวกัน
-  revalidatePath('/daily-report');
+  // รายงานการเงิน สรุปจากกระแสเงินชุดเดียวกัน
+  revalidatePath('/finance-report');
 }
 
 export async function addExpense(input: NewExpenseInput): Promise<void> {
