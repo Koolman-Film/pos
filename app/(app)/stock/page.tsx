@@ -86,7 +86,7 @@ export default async function StockPage({
           supabase
             .from('stock')
             .select(
-              'id, sku, name, short_name, category, shop_id, qty, min_qty, unit_size, unit_label, cost, sell_price',
+              'id, sku, name, short_name, category, shop_id, qty, min_qty, unit_size, unit_label, service_count, cost, sell_price',
             )
             .order('category', { ascending: true })
             .order('name', { ascending: true })
@@ -99,7 +99,7 @@ export default async function StockPage({
           supabase
             .from('stock')
             .select(
-              'id, sku, name, short_name, category, shop_id, qty, min_qty, unit_size, unit_label',
+              'id, sku, name, short_name, category, shop_id, qty, min_qty, unit_size, unit_label, service_count',
             )
             .order('category', { ascending: true })
             .order('name', { ascending: true })
@@ -119,6 +119,7 @@ export default async function StockPage({
     min_qty: number;
     unit_size: number;
     unit_label: string;
+    service_count: number;
     cost?: number;
     sell_price?: number;
   };
@@ -136,6 +137,8 @@ export default async function StockPage({
       // เห็นราคาทุนหรือราคาขาย (0088)
       unitSize: row.unit_size ?? 0,
       unitLabel: row.unit_label ?? '',
+      // ไม่ใช่ราคาเช่นกัน — ฟอร์มแก้สินค้าคือที่เดียวที่ตั้งค่านี้ได้ (0095)
+      serviceCount: row.service_count ?? 0,
     };
     if (canSeeStockPrices) {
       item.cost = row.cost ?? 0;

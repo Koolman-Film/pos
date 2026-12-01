@@ -10,6 +10,8 @@
 
 # Release runbook — post-trial fixes (migrations 0012–0094)
 
+# Release runbook — post-trial fixes (migrations 0012–0095)
+
 > **Status 2026-09-30:** every migration through **0076** is applied to production
 > (verified by schema fingerprint, `supabase/snippets/fingerprint.sql`). This file
 > is now the **catalogue** — what each migration does and what it risks — plus the
@@ -30,7 +32,7 @@ It began as the runbook for the batch that came out of the shop's trial run
 migration since.
 
 ชุดแรกของไฟล์นี้คือ 0012–0037 ที่ออกมาจากการทดลองใช้ ตั้งแต่นั้นมีงานตามมาอีก
-หลายชุดจนถึง 0094 ทุกชุดใช้ runbook เดียวกันนี้ และ `release-GO-LIVE.sql` รวม
+หลายชุดจนถึง 0095 ทุกชุดใช้ runbook เดียวกันนี้ และ `release-GO-LIVE.sql` รวม
 ไว้ให้หมดแล้ว
 
 This is the batch that came out of the shop's trial run. [DEPLOYMENT.md](./DEPLOYMENT.md)
@@ -61,7 +63,7 @@ into the Dashboard SQL Editor. Each file stamps its own version into
 ### ขึ้นระบบจริง: ไฟล์เดียวจบ
 
 `supabase/release-GO-LIVE.sql` รวมลำดับที่ 3 ถึง 74 ในตารางข้างล่าง
-(`release-0019` … `release-0094` และ `repair-categories-and-services.sql`)
+(`release-0019` … `release-0095` และ `repair-categories-and-services.sql`)
 ไว้ในไฟล์เดียว เปิด SQL Editor วางทั้งไฟล์แล้วกด Run ครั้งเดียว
 
 ปลอดภัยเมื่อรันซ้ำ ทดสอบด้วยการรันสองรอบติดกันบนฐานข้อมูลที่มีทุกอย่างครบแล้ว
@@ -157,10 +159,11 @@ it twice changes nothing, and each records its versions in
 | 73    | `supabase/release-0092.sql`                   | a normal connection                                 |
 | 74    | `supabase/release-0093.sql`                   | a normal connection                                 |
 | 75    | `supabase/release-0094.sql`                   | a normal connection                                 |
-| 76    | `supabase/repair-categories-and-services.sql` | a normal connection                                 |
+| 76    | `supabase/release-0095.sql`                   | a normal connection                                 |
+| 77    | `supabase/repair-categories-and-services.sql` | a normal connection                                 |
 
 `release-0019.sql` is separate because 0019 was written after the first file had
-already been handed over. If nothing has been run yet, running all seventy-seven in order
+already been handed over. If nothing has been run yet, running all seventy-eight in order
 is still correct.
 
 `release-0030.sql` is numbered 0 because it is the one file that is urgent and
@@ -641,6 +644,32 @@ In this order, as an admin:
 
     _ยังไม่มีการเจาะจงรายบทบาท_ (เอกสารออกแบบเสนอไว้ แต่ร้านยังไม่ได้ขอ) —
     ตอนนี้เลือกได้แค่ ทุกสาขา หรือ เฉพาะสาขา เพิ่มทีหลังได้โดยไม่ต้องย้ายข้อมูล
+
+31. **จำนวนครั้ง Service ผูกกับสินค้า (0095)** — ต้องรัน `release-0095.sql` ก่อน
+
+    เปิด **สต็อกสินค้า** → กดแก้ไขสินค้า จะมีช่องใหม่ **จำนวนครั้ง Service ที่
+    ให้ฟรี** อยู่ถัดจาก หน่วยย่อย
+
+    ช่องนี้เคยมีอยู่ในแผงรับของของต้นแบบ และมีคอลัมน์ในไฟล์ Excel นำเข้าหลาย SKU
+    มาตลอด แต่ตาราง `stock` ไม่มีที่เก็บ — ตัวเลขที่กรอกจึงหายทุกครั้ง เรื่อง
+    เดียวกับช่อง "เหตุผล" ของใบเบิกใน 0093
+
+    ตรวจว่า:
+
+    - ตั้งจำนวนครั้งให้สินค้ากันรอยสักตัว แล้วเปิดใบงานใหม่ที่ขายตัวนั้น →
+      ช่อง **จำนวนครั้ง** ในบล็อก Service ต้องเติมมาให้เอง และยัง**แก้รายคันได้**
+    - เปิด **ใบงานเก่าที่เคยกรอกจำนวนไว้แล้ว** → ตัวเลขต้องเป็นของเดิม ไม่ถูก
+      เปลี่ยนตามสินค้า นี่คือข้อที่ร้านสั่งไว้ว่า **"ไม่ยุ่งใบงานเก่า"**
+      (1 ธ.ค. 2569) — สิ่งที่ตกลงกับลูกค้าคันนั้นไว้ ไม่ควรขยับเพราะมีคนไปแก้
+      ค่าตั้งต้นของสินค้าทีหลัง
+    - เปิด **ใบงานเก่าที่เว้นช่องนี้ว่างไว้** → จะเห็นจำนวนจากสินค้าขึ้นมาให้
+      นี่คือส่วนที่ "มีผลกับงานย้อนหลัง" และมันเกิดตอนแสดงผล **ไม่มีการเขียนทับ
+      ข้อมูลเก่าแม้แต่ใบเดียว**
+    - นำเข้า Excel หลาย SKU โดยกรอกคอลัมน์ _จำนวนครั้ง Service (เฉพาะฟิล์มกันรอย)_
+      → ตัวเลขต้องติดไปกับสินค้าจริง ๆ แล้ว
+
+    **ของเดิมเป็น 0 ทุกตัว** เพราะไม่เคยมีค่าให้ย้ายมา ต้องไปไล่ตั้งเองทีละตัว
+    เฉพาะตัวที่ขายพ่วงบริการ — 0 แปลว่า "ไม่ได้ให้ฟรี" ซึ่งถูกสำหรับสินค้าส่วนใหญ่
 
 ## 4. หลังขึ้นระบบ — งานที่ต้องทำด้วยมือ
 

@@ -633,6 +633,8 @@ export function StockModule({
         qty: r.qty,
         cost: r.cost,
         sellPrice: r.sellPrice,
+        // คอลัมน์นี้ถูกอ่านจากไฟล์มาตลอด แล้วถูกทิ้งตรงนี้จนถึง 0095
+        serviceCount: r.serviceCount,
       })),
     );
     const skipped = bulkRows.length - validRows.length;
@@ -860,6 +862,7 @@ export function StockModule({
       sellPrice: Number(editForm.sellPrice),
       unitSize: Number(editForm.unitSize) || 0,
       unitLabel: editForm.unitLabel ?? '',
+      serviceCount: Number(editForm.serviceCount) || 0,
     });
     setEditingId(null);
     setEditForm(null);
@@ -2192,6 +2195,37 @@ export function StockModule({
                                 placeholder="เช่น ตร.ฟ."
                                 className="field text-sm px-2.5 py-1.5 w-full"
                               />
+                            </div>
+                            {/*
+                              จำนวนครั้ง Service ที่ให้ฟรีเมื่อขายตัวนี้ (0095).
+
+                              ต้นแบบมีช่องนี้ในแผงรับของ และไฟล์ Excel นำเข้า
+                              ก็มีคอลัมน์นี้ แต่ไม่เคยมีที่เก็บ — กรอกแล้วหาย
+                              ทุกครั้ง ร้านจึงต้องจำเอาแล้วพิมพ์ใหม่ทุกใบงาน
+
+                              ใบงานที่กรอกจำนวนไว้เองชนะค่านี้เสมอ ค่านี้ใช้
+                              เฉพาะใบที่ยังว่าง (รวมใบเก่าที่เว้นไว้)
+                            */}
+                            <div>
+                              <label className="text-xs" style={{ color: 'var(--ink-soft)' }}>
+                                จำนวนครั้ง Service ที่ให้ฟรี
+                              </label>
+                              <input
+                                aria-label="จำนวนครั้ง Service ที่ให้ฟรี"
+                                type="number"
+                                min="0"
+                                // 0 = ไม่ได้ให้ Service ฟรี ซึ่งเป็นค่าที่ถูก
+                                // สำหรับสินค้าส่วนใหญ่ — ช่องว่างจึงตรงกว่าเลข 0
+                                value={editForm.serviceCount || ''}
+                                onChange={(e) =>
+                                  setEditForm({ ...editForm, serviceCount: Number(e.target.value) })
+                                }
+                                placeholder="เว้นว่าง = ไม่ให้ฟรี"
+                                className="field text-sm px-2.5 py-1.5 w-full"
+                              />
+                              <p className="text-xs mt-1" style={{ color: 'var(--ink-faint)' }}>
+                                ใบงานจะเติมให้เอง แก้รายคันได้
+                              </p>
                             </div>
                             {canSeePrices && (
                               <>
