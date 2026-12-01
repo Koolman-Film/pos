@@ -182,6 +182,7 @@ export function AccountingModule({
   expenses,
   pettyCash,
   expenseCategories: expenseCategoriesProp = [],
+  expenseCategoryGroups = {},
   canDo,
   canAddExpense,
   canTopupCash,
@@ -203,6 +204,8 @@ export function AccountingModule({
   expenses: ExpenseView[];
   pettyCash: PettyCashView[];
   expenseCategories?: string[];
+  /** หมวดค่าใช้จ่าย → หมวดใหญ่ของงบกำไรขาดทุน (0098). */
+  expenseCategoryGroups?: Record<string, string>;
   paymentSources?: string[];
   canDo?: (capabilityKey: string) => boolean;
   canAddExpense?: boolean;
@@ -859,7 +862,11 @@ export function AccountingModule({
               onChange={setCategoryFilter}
               options={[
                 { value: 'all', label: 'ทุกกลุ่มค่าใช้จ่าย' },
-                ...expenseCategories.map((c) => ({ value: c, label: c })),
+                ...expenseCategories.map((c) => ({
+                  value: c,
+                  label: c,
+                  note: expenseCategoryGroups[c],
+                })),
               ]}
               label="กรองตามกลุ่มค่าใช้จ่าย"
               placeholder="ทุกกลุ่มค่าใช้จ่าย"
@@ -1424,6 +1431,7 @@ export function AccountingModule({
                         onChange={(v) => updateExLine(idx, 'category', v)}
                         options={expenseCategories}
                         setOptions={setExpenseCategories}
+                        notes={expenseCategoryGroups}
                         placeholder="เลือกกลุ่มค่าใช้จ่าย..."
                       />
                     </div>
@@ -1676,6 +1684,7 @@ export function AccountingModule({
                         onChange={(v) => setEditExForm({ ...editExForm, category: v })}
                         options={expenseCategories}
                         setOptions={setExpenseCategories}
+                        notes={expenseCategoryGroups}
                         placeholder="เลือกกลุ่มค่าใช้จ่าย..."
                       />
                     </div>

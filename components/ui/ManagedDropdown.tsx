@@ -25,6 +25,7 @@ export function ManagedDropdown({
   options,
   setOptions,
   placeholder,
+  notes,
   ariaLabel,
 }: {
   value: string;
@@ -32,6 +33,16 @@ export function ManagedDropdown({
   options: string[];
   setOptions: (opts: string[]) => void;
   placeholder?: string;
+  /**
+   * ป้ายกำกับทางขวาของแต่ละตัวเลือก — ตัวเลือก → ข้อความ (0098).
+   *
+   * หมวดค่าใช้จ่ายมี 31 ค่า และชื่ออย่าง "ค่าไฟฟ้า" ไม่ได้บอกว่ามันไปโผล่
+   * บรรทัดไหนของงบกำไรขาดทุน การเห็นหมวดใหญ่ตอนเลือก ทำให้คนคีย์เลือกถูก
+   * ตั้งแต่แรก แทนที่จะไปแก้ตอนปิดงบ
+   *
+   * ค้นหาได้ด้วย — พิมพ์ "บริหาร" แล้วเหลือเฉพาะหมวดของค่าใช้จ่ายบริหาร
+   */
+  notes?: Record<string, string>;
   /**
    * ชื่อที่โปรแกรมอ่านหน้าจอเรียกช่องนี้ — ว่างไว้ = ใช้ `placeholder`.
    *
@@ -106,7 +117,7 @@ export function ManagedDropdown({
           ...(canManage
             ? [{ value: '__add__', label: '+ เพิ่มตัวเลือกใหม่...', action: true }]
             : []),
-          ...shown.map((o) => ({ value: o, label: o })),
+          ...shown.map((o) => ({ value: o, label: o, note: notes?.[o] })),
         ]}
         placeholder={placeholder || 'เลือก...'}
         label={ariaLabel || placeholder || 'เลือก...'}
