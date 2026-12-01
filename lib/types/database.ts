@@ -2198,6 +2198,47 @@ export type Database = {
           },
         ]
       }
+      ws_commission_schemes: {
+        Row: {
+          created_at: string
+          created_by_name: string
+          deduct_bounced: boolean
+          effective_from: string
+          id: number
+          note: string
+          shop_id: string | null
+          tiers: Json
+        }
+        Insert: {
+          created_at?: string
+          created_by_name?: string
+          deduct_bounced?: boolean
+          effective_from: string
+          id?: number
+          note?: string
+          shop_id?: string | null
+          tiers?: Json
+        }
+        Update: {
+          created_at?: string
+          created_by_name?: string
+          deduct_bounced?: boolean
+          effective_from?: string
+          id?: number
+          note?: string
+          shop_id?: string | null
+          tiers?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ws_commission_schemes_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ws_statuses: {
         Row: {
           bg: string

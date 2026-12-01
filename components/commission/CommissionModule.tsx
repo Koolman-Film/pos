@@ -7,6 +7,12 @@ import { currentMonthValue, daysAgoValue, todayValue } from '@/lib/domain/now';
 import { DEFAULT_PERIOD } from '@/lib/domain/period';
 import { PeriodShopFilter, type Shop } from '@/components/ui/PeriodShopFilter';
 import { StatusPill } from '@/components/ui/StatusPill';
+import { WholesaleCommission } from '@/components/commission/WholesaleCommission';
+import type {
+  CommissionPayment,
+  CommissionScheme,
+  CommissionTier,
+} from '@/lib/domain/wholesaleCommission';
 
 /**
  * Ported from reference/v0.4/finnix-film.html:3463-3527 (the Commission module).
@@ -58,6 +64,9 @@ export function CommissionModule({
   addRuleAction,
   accessibleShops = [],
   canSeeAllShops = true,
+  wsPayments = [],
+  wsSchemes = [],
+  saveSchemeAction,
 }: {
   rules: CommissionRuleView[];
   canDo?: (capabilityKey: string) => boolean;
@@ -65,6 +74,17 @@ export function CommissionModule({
   addRuleAction?: (input: NewCommissionRuleInput) => Promise<void>;
   accessibleShops?: Shop[];
   canSeeAllShops?: boolean;
+  /** การรับเงินของ PO ทั้งหมดที่คนนี้เห็นได้ — ฐานของค่าคอมขายส่ง (0092). */
+  wsPayments?: CommissionPayment[];
+  /** กติกาค่าคอมขายส่ง เรียงใหม่สุดก่อน. */
+  wsSchemes?: CommissionScheme[];
+  saveSchemeAction?: (input: {
+    shop: string;
+    effectiveFrom: string;
+    tiers: CommissionTier[];
+    deductBounced: boolean;
+    note?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const canAdd = canAddRule ?? canDo?.('commission.addRule') ?? false;
 
@@ -259,6 +279,19 @@ export function CommissionModule({
           </div>
         </div>
       ))}
+
+      {/*
+        ตารางคำนวณค่าคอมอยู่ท้ายโมดูล ใต้กฎที่ตั้งไว้ — กฎคือสิ่งที่ตั้ง ส่วน
+        ตารางคือผลของมัน การวางผลไว้เหนือกฎทำให้คนอ่านเจอตัวเลขก่อนจะรู้ว่า
+        มันมาจากอะไร
+      */}
+      <WholesaleCommission
+        payments={wsPayments}
+        schemes={wsSchemes}
+        shops={accessibleShops}
+        canEdit={canAdd}
+        saveSchemeAction={saveSchemeAction}
+      />
     </div>
   );
 }
