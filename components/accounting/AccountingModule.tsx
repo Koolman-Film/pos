@@ -17,6 +17,7 @@ import { AttachmentPeek } from '@/components/ui/AttachmentPeek';
 import { FilePreview } from '@/components/ui/FilePreview';
 import { OptionManageProvider } from '@/components/ui/optionManage';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { suggestCategory, type PastExpense } from '@/lib/domain/expenseSuggest';
 import { LEGACY_METHOD_SUFFIX } from '@/lib/domain/payAccount';
 import { movesMoney, paidWithoutDate } from '@/lib/domain/expenseMoney';
 
@@ -183,6 +184,7 @@ export function AccountingModule({
   pettyCash,
   expenseCategories: expenseCategoriesProp = [],
   expenseCategoryGroups = {},
+  pastExpenses = [],
   canDo,
   canAddExpense,
   canTopupCash,
@@ -206,6 +208,8 @@ export function AccountingModule({
   expenseCategories?: string[];
   /** หมวดค่าใช้จ่าย → หมวดใหญ่ของงบกำไรขาดทุน (0098). */
   expenseCategoryGroups?: Record<string, string>;
+  /** รายละเอียด+หมวดที่เคยคีย์ไว้ — ใช้เดาหมวดให้รายการใหม่ (0099). */
+  pastExpenses?: PastExpense[];
   paymentSources?: string[];
   canDo?: (capabilityKey: string) => boolean;
   canAddExpense?: boolean;
@@ -1434,6 +1438,20 @@ export function AccountingModule({
                         notes={expenseCategoryGroups}
                         placeholder="เลือกกลุ่มค่าใช้จ่าย..."
                       />
+                      {/*
+                        ข้อเสนอ ไม่ใช่การเลือกให้ (ร้านขอ 1 ธ.ค. 2569).
+
+                        ตัวช่วยที่เซ็ตค่าลงช่องเองจะผิดเงียบ ๆ — คนกรอกจะเลิกมอง
+                        ช่องนั้น แล้ววันที่มันเดาผิดก็ไม่มีใครจับได้จนปิดงบ
+                        ปุ่มนี้จึงต้องกด และบอกด้วยว่าเดาจากรายการไหน
+                      */}
+                      <CategoryHint
+                        desc={l.desc}
+                        current={l.category}
+                        past={pastExpenses}
+                        allowed={expenseCategories}
+                        onPick={(v) => updateExLine(idx, 'category', v)}
+                      />
                     </div>
                     <div>
                       <label className="text-xs" style={{ color: 'var(--ink-soft)' }}>
@@ -2117,5 +2135,45 @@ export function AccountingModule({
         )}
       </div>
     </OptionManageProvider>
+  );
+}
+
+/**
+ * แถบ "น่าจะเป็นหมวดนี้" ใต้ช่องเลือกหมวด (0099).
+ *
+ * ขึ้นเฉพาะตอนที่ยังไม่ได้เลือกหมวด — ถ้าคนเลือกไปแล้ว ข้อเสนอกลายเป็นเสียงรบกวน
+ * ที่ชวนให้กดทับของที่ตั้งใจเลือกเอง
+ */
+function CategoryHint({
+  desc,
+  current,
+  past,
+  allowed,
+  onPick,
+}: {
+  desc: string;
+  current: string;
+  past: PastExpense[];
+  allowed: string[];
+  onPick: (category: string) => void;
+}) {
+  if (current) return null;
+  const s = suggestCategory(desc, past, { allowed });
+  if (!s) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => onPick(s.category)}
+      className="text-xs mt-1.5 px-2.5 py-1 rounded-lg text-left"
+      style={{ border: '1.5px dashed var(--line)', color: 'var(--ink-soft)' }}
+    >
+      <i className="fa-solid fa-wand-magic-sparkles mr-1.5" style={{ color: 'var(--primary)' }} />
+      น่าจะเป็น <b style={{ color: 'var(--ink)' }}>{s.category}</b>
+      <span style={{ color: 'var(--ink-faint)' }}>
+        {' '}
+        — เหมือน &ldquo;{s.because}&rdquo;
+        {s.seen > 1 ? ` (เคยคีย์แบบนี้ ${s.seen} ครั้ง)` : ''}
+      </span>
+    </button>
   );
 }
