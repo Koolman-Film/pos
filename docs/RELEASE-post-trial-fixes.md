@@ -12,6 +12,8 @@
 
 # Release runbook — post-trial fixes (migrations 0012–0095)
 
+# Release runbook — post-trial fixes (migrations 0012–0096)
+
 > **Status 2026-09-30:** every migration through **0076** is applied to production
 > (verified by schema fingerprint, `supabase/snippets/fingerprint.sql`). This file
 > is now the **catalogue** — what each migration does and what it risks — plus the
@@ -32,7 +34,7 @@ It began as the runbook for the batch that came out of the shop's trial run
 migration since.
 
 ชุดแรกของไฟล์นี้คือ 0012–0037 ที่ออกมาจากการทดลองใช้ ตั้งแต่นั้นมีงานตามมาอีก
-หลายชุดจนถึง 0095 ทุกชุดใช้ runbook เดียวกันนี้ และ `release-GO-LIVE.sql` รวม
+หลายชุดจนถึง 0096 ทุกชุดใช้ runbook เดียวกันนี้ และ `release-GO-LIVE.sql` รวม
 ไว้ให้หมดแล้ว
 
 This is the batch that came out of the shop's trial run. [DEPLOYMENT.md](./DEPLOYMENT.md)
@@ -63,7 +65,7 @@ into the Dashboard SQL Editor. Each file stamps its own version into
 ### ขึ้นระบบจริง: ไฟล์เดียวจบ
 
 `supabase/release-GO-LIVE.sql` รวมลำดับที่ 3 ถึง 74 ในตารางข้างล่าง
-(`release-0019` … `release-0095` และ `repair-categories-and-services.sql`)
+(`release-0019` … `release-0096` และ `repair-categories-and-services.sql`)
 ไว้ในไฟล์เดียว เปิด SQL Editor วางทั้งไฟล์แล้วกด Run ครั้งเดียว
 
 ปลอดภัยเมื่อรันซ้ำ ทดสอบด้วยการรันสองรอบติดกันบนฐานข้อมูลที่มีทุกอย่างครบแล้ว
@@ -160,10 +162,11 @@ it twice changes nothing, and each records its versions in
 | 74    | `supabase/release-0093.sql`                   | a normal connection                                 |
 | 75    | `supabase/release-0094.sql`                   | a normal connection                                 |
 | 76    | `supabase/release-0095.sql`                   | a normal connection                                 |
-| 77    | `supabase/repair-categories-and-services.sql` | a normal connection                                 |
+| 77    | `supabase/release-0096.sql`                   | a normal connection                                 |
+| 78    | `supabase/repair-categories-and-services.sql` | a normal connection                                 |
 
 `release-0019.sql` is separate because 0019 was written after the first file had
-already been handed over. If nothing has been run yet, running all seventy-eight in order
+already been handed over. If nothing has been run yet, running all seventy-nine in order
 is still correct.
 
 `release-0030.sql` is numbered 0 because it is the one file that is urgent and
@@ -670,6 +673,27 @@ In this order, as an admin:
 
     **ของเดิมเป็น 0 ทุกตัว** เพราะไม่เคยมีค่าให้ย้ายมา ต้องไปไล่ตั้งเองทีละตัว
     เฉพาะตัวที่ขายพ่วงบริการ — 0 แปลว่า "ไม่ได้ให้ฟรี" ซึ่งถูกสำหรับสินค้าส่วนใหญ่
+
+32. **หมวดค่าใช้จ่าย 4 หมวดใหญ่ (0096)** — ต้องรัน `release-0096.sql` ก่อน
+
+    เปิด **ค่าใช้จ่าย** → เพิ่มรายการ → ช่อง **หมวด** จะมีให้เลือก 22 หมวด
+    เรียงตามลำดับในรายงานการเงินรายเดือนของร้าน (ต้นทุนขาย → บุคลากร →
+    ดำเนินงาน/สาธารณูปโภค → บริหาร) ไม่ได้เรียงตามตัวอักษร เพราะคนที่คีย์
+    ค่าใช้จ่ายกับคนที่อ่านรายงาน เป็นคนเดียวกัน
+
+    ตรวจว่า:
+
+    - **ห้าหมวดเดิมยังอยู่ชื่อเดิมครบ** (ค่าเช่า / ค่าน้ำ-ไฟ / เงินเดือน /
+      ค่าวัสดุสิ้นเปลือง / การตลาด) — ค่าใช้จ่ายที่คีย์ไว้แล้วอ้างชื่อพวกนี้อยู่
+      ถ้าเปลี่ยนชื่อ ของเก่าจะหลุดหมวดทันที
+    - รายการค่าใช้จ่ายเก่า **เปิดดูแล้วหมวดยังเป็นอันเดิม** ไม่มีอะไรถูกย้าย
+
+    **`ค่าน้ำ-ไฟ` ยังอยู่ ทั้งที่รายงานแยกเป็นค่าไฟฟ้ากับค่าน้ำประปา** —
+    แยกย้อนหลังให้ไม่ได้ เพราะไม่มีใครรู้ว่าบิลไหนเป็นน้ำเป็นไฟ มันจะอยู่เป็น
+    บรรทัดของตัวเองในหมวดเดียวกัน และหายไปเองเมื่อไม่มีคนเลือกแล้ว
+
+    **หมวดที่ร้านเพิ่มเองทีหลัง** จะยังไม่มีหมวดใหญ่ และจะไปรวมอยู่ท้ายรายงาน
+    ในกลุ่ม "อื่น ๆ" ให้เห็น ไม่ใช่หายไปเงียบ ๆ
 
 ## 4. หลังขึ้นระบบ — งานที่ต้องทำด้วยมือ
 

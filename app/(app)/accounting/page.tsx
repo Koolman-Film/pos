@@ -83,7 +83,7 @@ export default async function AccountingPage() {
     ),
     supabase
       .from('option_lists')
-      .select('list_key, value, sort_order')
+      .select('list_key, value, sort_order, group_name')
       .in('list_key', ['expense_categories', 'payment_sources'])
       .order('sort_order'),
     /*
