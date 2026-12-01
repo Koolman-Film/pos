@@ -1,13 +1,14 @@
 import { Header } from '@/components/layout/Header';
 import { MobileNavProvider } from '@/components/layout/MobileNavContext';
 import { Sidebar } from '@/components/layout/Sidebar';
+import { UrgentNoticeBanner } from '@/components/notices/UrgentNoticeBanner';
 import { WhatsNewBar } from '@/components/notices/WhatsNewBar';
 import { getSessionContext } from '@/lib/auth/session';
 import { loadNoticeState } from '@/lib/notices/load';
 import { createClient } from '@/lib/supabase/server';
 
 import { acknowledgeAlertsToday, getAlertSnapshot } from './alerts/actions';
-import { dismissNoticeBar } from './whats-new/actions';
+import { acknowledgeNoticeAction, dismissNoticeBar } from './whats-new/actions';
 
 /**
  * The authenticated shell — everything under the `(app)` route group renders
@@ -66,8 +67,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             เหนือเนื้อหา ใต้หัวข้อ — อ่านได้โดยไม่ต้องหยุดงาน และไม่ต้องกดปิด
             ก่อนถึงจะทำงานต่อได้ ต่างจากหน้าต่างกลางจอที่จะถูกกดปิดโดยไม่อ่าน
           */}
+          {/*
+            ประกาศด่วนขึ้นเหนือแถบข่าวเสมอ และไม่ฟัง showBar — ร้านตอบ 1 ธ.ค.
+            2569 ว่าด่วนควรเด่นกว่าแถบปกติ การกด "ไว้ก่อน" บนข่าวเมื่อวาน ต้อง
+            ไม่ปิดประกาศที่เพิ่งติดเช้านี้ (0094)
+          */}
+          <UrgentNoticeBanner
+            notices={notices.urgent}
+            acknowledgeAction={acknowledgeNoticeAction}
+          />
           {notices.showBar && (
-            <WhatsNewBar count={notices.unread} dismissAction={dismissNoticeBar} />
+            <WhatsNewBar
+              count={notices.unread}
+              announcements={notices.noticeUnread}
+              dismissAction={dismissNoticeBar}
+            />
           )}
           {/*
             ความกว้างของเนื้อหา — 1152px มาจากต้นแบบที่วาดบนจอแล็ปท็อป.

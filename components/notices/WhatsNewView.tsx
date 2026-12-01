@@ -5,6 +5,9 @@ import { useEffect, useRef } from 'react';
 
 import { fmtThaiDate } from '@/lib/domain/format';
 import type { NoticeKind, Release } from '@/lib/notices/releaseNotes';
+import type { ShopNotice } from '@/lib/notices/shopNotices';
+
+import { ShopNoticesPanel } from './ShopNoticesPanel';
 
 /**
  * หน้า "มีอะไรใหม่" — อยู่ตลอด ไม่ใช่เห็นครั้งเดียวแล้วหาย.
@@ -25,8 +28,35 @@ export function WhatsNewView({
   releases,
   unread,
   markSeenAction,
+  notices = [],
+  expiredNotices = [],
+  shops = [],
+  today,
+  isAdmin = false,
+  saveNoticeAction,
+  deleteNoticeAction,
+  acknowledgeNoticeAction,
 }: {
   releases: Release[];
+  /** ประกาศจากร้านที่มีผลวันนี้ — ปักบนสุด เหนือข่าวการเปลี่ยนแปลงเสมอ (0094). */
+  notices?: ShopNotice[];
+  /** ประกาศที่ไม่ได้แสดงอยู่ — ส่งมาเฉพาะแอดมิน. */
+  expiredNotices?: ShopNotice[];
+  shops?: { id: string; name: string }[];
+  /** YYYY-MM-DD ตามเวลาร้าน. */
+  today?: string;
+  isAdmin?: boolean;
+  saveNoticeAction?: (input: {
+    id?: number;
+    shopId?: string;
+    title: string;
+    body?: string;
+    urgent?: boolean;
+    startsOn: string;
+    endsOn?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  deleteNoticeAction?: (id: number) => Promise<{ ok: boolean; error?: string }>;
+  acknowledgeNoticeAction?: (id: number) => Promise<{ ok: boolean; error?: string }>;
   /** จำนวนที่ยังไม่ได้อ่าน ณ ตอนที่เปิดหน้านี้ — ใช้ตัดสินว่าต้องบันทึกไหม. */
   unread: number;
   markSeenAction: () => Promise<{ ok: boolean; error?: string }>;
@@ -54,6 +84,26 @@ export function WhatsNewView({
           เฉพาะเรื่องที่เกี่ยวกับงานที่คุณทำได้ · เข้ามาอ่านย้อนหลังได้ตลอดจากเมนูชื่อคุณมุมขวาบน
         </p>
       </div>
+
+      {/*
+        ประกาศของร้านมาก่อนข่าวการเปลี่ยนแปลง — ข่าวว่าปุ่มย้ายที่ รอพรุ่งนี้
+        ได้ ส่วน "พรุ่งนี้เช้าปิดระบบ" รอไม่ได้ (docs/DESIGN-whats-new.md)
+
+        รับเป็นข้อมูล ไม่ใช่รับ element สำเร็จรูปมาวาง — หน้า (server component)
+        ไม่ควรต้องรู้ว่าแผงนี้หน้าตาอย่างไร มันรู้แค่ว่ามีประกาศอะไรบ้าง
+      */}
+      {saveNoticeAction && deleteNoticeAction && acknowledgeNoticeAction && today && (
+        <ShopNoticesPanel
+          active={notices}
+          expired={expiredNotices}
+          shops={shops}
+          today={today}
+          isAdmin={isAdmin}
+          saveAction={saveNoticeAction}
+          deleteAction={deleteNoticeAction}
+          acknowledgeAction={acknowledgeNoticeAction}
+        />
+      )}
 
       {releases.length === 0 && (
         <div className="card p-5">

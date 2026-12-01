@@ -1,9 +1,9 @@
-# Release runbook — post-trial fixes (migrations 0012–0093)
+# Release runbook — post-trial fixes (migrations 0012–0094)
 
 Branch: `claude/service-schedule-compact` (pushed to origin)
 
 ชุดแรกของไฟล์นี้คือ 0012–0037 ที่ออกมาจากการทดลองใช้ ตั้งแต่นั้นมีงานตามมาอีก
-หลายชุดจนถึง 0093 ทุกชุดใช้ runbook เดียวกันนี้ และ `release-GO-LIVE.sql` รวม
+หลายชุดจนถึง 0094 ทุกชุดใช้ runbook เดียวกันนี้ และ `release-GO-LIVE.sql` รวม
 ไว้ให้หมดแล้ว
 
 This is the batch that came out of the shop's trial run. [DEPLOYMENT.md](./DEPLOYMENT.md)
@@ -38,7 +38,7 @@ npx supabase db push                     # applies 0012 … 0037 only
 ### ขึ้นระบบจริง: ไฟล์เดียวจบ
 
 `supabase/release-GO-LIVE.sql` รวมลำดับที่ 3 ถึง 74 ในตารางข้างล่าง
-(`release-0019` … `release-0093` และ `repair-categories-and-services.sql`)
+(`release-0019` … `release-0094` และ `repair-categories-and-services.sql`)
 ไว้ในไฟล์เดียว เปิด SQL Editor วางทั้งไฟล์แล้วกด Run ครั้งเดียว
 
 ปลอดภัยเมื่อรันซ้ำ ทดสอบด้วยการรันสองรอบติดกันบนฐานข้อมูลที่มีทุกอย่างครบแล้ว
@@ -133,10 +133,11 @@ it twice changes nothing, and each records its versions in
 | 72    | `supabase/release-0091.sql`                   | a normal connection                                 |
 | 73    | `supabase/release-0092.sql`                   | a normal connection                                 |
 | 74    | `supabase/release-0093.sql`                   | a normal connection                                 |
-| 75    | `supabase/repair-categories-and-services.sql` | a normal connection                                 |
+| 75    | `supabase/release-0094.sql`                   | a normal connection                                 |
+| 76    | `supabase/repair-categories-and-services.sql` | a normal connection                                 |
 
 `release-0019.sql` is separate because 0019 was written after the first file had
-already been handed over. If nothing has been run yet, running all seventy-six in order
+already been handed over. If nothing has been run yet, running all seventy-seven in order
 is still correct.
 
 `release-0030.sql` is numbered 0 because it is the one file that is urgent and
@@ -574,6 +575,33 @@ In this order, as an admin:
 
     **ลบใบงานทิ้ง ใบเบิกยังอยู่** (`on delete set null`) ไม่ใช่ลบตาม — ใบงานหาย
     ไม่ได้แปลว่าของที่เบิกไปแล้วกลับขึ้นชั้น
+
+30. **ประกาศจากร้าน (0094)** — ต้องรัน `release-0094.sql` ก่อน
+
+    เปิดเมนูชื่อคุณมุมขวาบน → **มีอะไรใหม่** จะมีบล็อก **ประกาศจากร้าน** อยู่
+    บนสุด เหนือข่าวการเปลี่ยนแปลง
+
+    **เฉพาะแอดมินที่เห็นปุ่ม "เพิ่มประกาศ"** (ร้านตอบ 1 ธ.ค. 2569) — ไม่ใช่
+    สิทธิ์ที่เปิดให้บทบาทอื่นได้ในหน้าจัดการสิทธิ์ เพราะประกาศขึ้นหน้าจอของ
+    ทุกคนในร้าน การให้สิทธิ์นี้คือการให้สิทธิ์พูดแทนร้าน
+
+    ตรวจว่า:
+
+    - ประกาศธรรมดา → ไปรวมในแถบบาง ๆ ด้านบนทุกหน้า ซึ่งตอนนี้พูดว่า
+      "มีประกาศจากร้าน N เรื่อง" แทนที่จะพูดว่าระบบอัปเดต
+    - **ติ๊ก "ด่วน"** → ขึ้นเป็น **แถบแดงบนทุกหน้า** ไม่มีปุ่ม "ไว้ก่อน" มีแต่
+      "รับทราบ" และไม่หายจนกว่าแต่ละคนจะกด (ร้านตอบว่าด่วนควรเด่นกว่าแถบปกติ)
+    - **ใส่วันหมดอายุ** แล้วประกาศหายไปเองหลังวันนั้น — นับรวมวันนั้นด้วย
+      ประกาศ "ถึง 3 ธ.ค." ยังอยู่ตลอดวันที่ 3
+    - เลือก **ใครเห็น** เป็นสาขาเดียวได้ ลองล็อกอินเป็นคนของอีกสาขาแล้วต้อง
+      ไม่เห็น — ด่านจริงคือ RLS ที่ฐานข้อมูล ไม่ใช่การซ่อนบนหน้าจอ
+
+    **ประกาศที่หมดอายุแล้ว แอดมินยังเห็นได้** ใต้หัวข้อ "ประกาศที่ไม่ได้แสดงอยู่"
+    เพื่อแก้วันหรือลบทิ้ง — ใบที่มองไม่เห็นคือใบที่แก้ไม่ได้ **ปุ่มลบคือลบจริง**
+    ไม่ใช่ถังขยะ
+
+    _ยังไม่มีการเจาะจงรายบทบาท_ (เอกสารออกแบบเสนอไว้ แต่ร้านยังไม่ได้ขอ) —
+    ตอนนี้เลือกได้แค่ ทุกสาขา หรือ เฉพาะสาขา เพิ่มทีหลังได้โดยไม่ต้องย้ายข้อมูล
 
 ## 4. หลังขึ้นระบบ — งานที่ต้องทำด้วยมือ
 
