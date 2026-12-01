@@ -121,7 +121,7 @@ export function DailyReportView({
 
   const go = (next: { d?: string; shop?: string }) => {
     const q = new URLSearchParams({ d: next.d ?? report.day, shop: next.shop ?? shopFilter });
-    router.push(`/daily-report?${q}`);
+    router.push(`/finance-report?${q}`);
   };
 
   const dateLabel = fmtThaiDateLong(new Date(`${report.day}T00:00:00+07:00`));

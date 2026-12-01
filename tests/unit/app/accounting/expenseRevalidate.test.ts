@@ -50,7 +50,7 @@ vi.mock('@/lib/supabase/server', () => {
 import { addExpense, updateExpense, deleteExpense } from '@/app/(app)/accounting/actions';
 
 /** ทุกหน้าที่อ่านกระแสเงินชุดเดียวกัน */
-const MONEY_SCREENS = ['/accounting', '/money', '/dashboard', '/daily-report'];
+const MONEY_SCREENS = ['/accounting', '/money', '/dashboard', '/finance-report'];
 
 beforeEach(() => revalidatePath.mockClear());
 

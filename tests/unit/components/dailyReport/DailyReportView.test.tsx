@@ -232,11 +232,11 @@ describe('DailyReportView', () => {
   it('moves between days and branches by URL', async () => {
     renderView();
     await userEvent.click(screen.getByRole('button', { name: 'วันก่อนหน้า' }));
-    expect(nav.push).toHaveBeenLastCalledWith('/daily-report?d=2026-09-21&shop=all');
+    expect(nav.push).toHaveBeenLastCalledWith('/finance-report?d=2026-09-21&shop=all');
     await userEvent.click(screen.getByRole('button', { name: 'วันถัดไป' }));
-    expect(nav.push).toHaveBeenLastCalledWith('/daily-report?d=2026-09-23&shop=all');
+    expect(nav.push).toHaveBeenLastCalledWith('/finance-report?d=2026-09-23&shop=all');
     await userEvent.click(screen.getByRole('button', { name: 'Central Audio' }));
-    expect(nav.push).toHaveBeenLastCalledWith('/daily-report?d=2026-09-22&shop=north');
+    expect(nav.push).toHaveBeenLastCalledWith('/finance-report?d=2026-09-22&shop=north');
   });
 });
 
