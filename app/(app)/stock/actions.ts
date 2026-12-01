@@ -217,6 +217,8 @@ export type BulkImportRow = {
   cost: number;
   sellPrice: number;
   min?: number;
+  /** จำนวนครั้ง Service ที่ให้ฟรี — คอลัมน์ในไฟล์ Excel ที่เคยถูกทิ้ง (0095). */
+  serviceCount?: number;
 };
 
 export async function bulkImportAction(rows: BulkImportRow[]): Promise<void> {
@@ -239,6 +241,11 @@ export async function bulkImportAction(rows: BulkImportRow[]): Promise<void> {
       min_qty: Number(r.min) || 5,
       cost: canSeePrices ? Number(r.cost) || 0 : 0,
       sell_price: canSeePrices ? Number(r.sellPrice) || 0 : 0,
+      /*
+        ไฟล์ Excel มีคอลัมน์นี้มาตลอด ตัวอ่านไฟล์ก็แปลงเป็นตัวเลขให้เรียบร้อย
+        แล้วทิ้งตรงนี้ เพราะตารางไม่มีที่ให้เก็บจนถึง 0095
+      */
+      service_count: Math.max(0, Number(r.serviceCount) || 0),
     })),
   );
   if (error) throw error;
@@ -361,6 +368,8 @@ export async function saveProductAction(input: {
   /** ปริมาณต่อหน่วยที่ขาย — 0 = ไม่ได้ระบุ (migration 0088). */
   unitSize?: number;
   unitLabel?: string;
+  /** จำนวนครั้ง Service ที่ให้ฟรีเมื่อขายตัวนี้ — 0 = ไม่ได้ให้ (0095). */
+  serviceCount?: number;
 }): Promise<void> {
   const session = await requireCapability('stock.editDelete');
   const canSeePrices = session.hasDashboardWidget('seeStockPrices');
@@ -386,6 +395,14 @@ export async function saveProductAction(input: {
     // ฟอร์มนี้คือทางเดียวที่สินค้าเก่าจะได้ขนาดต่อหน่วย — มันเกิดมาพร้อม 0 ทุกตัว
     unit_size: Math.max(0, Number(input.unitSize) || 0),
     unit_label: (input.unitLabel ?? '').trim(),
+    /*
+      ค่าตั้งต้นของใบงานใหม่ ไม่ใช่การแก้ใบงานเก่า.
+
+      ใบงานที่เคยกรอกจำนวนไว้เอง ยังถือตัวเลขของตัวเองและชนะค่านี้เสมอ เพราะ
+      มันคือสิ่งที่ตกลงกับลูกค้าคันนั้นไว้จริง (ร้านสั่ง "ไม่ยุ่งใบงานเก่า"
+      1 ธ.ค. 2569)
+    */
+    service_count: Math.max(0, Number(input.serviceCount) || 0),
     ...(canSeePrices
       ? { cost: Number(input.cost) || 0, sell_price: Number(input.sellPrice) || 0 }
       : {}),
