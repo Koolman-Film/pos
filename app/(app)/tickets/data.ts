@@ -244,11 +244,12 @@ export async function loadDetailRegistries(): Promise<DetailRegistries> {
       qty: number;
       cost: number;
       sell_price: number;
+      service_count: number;
     }>(
       (from, to) =>
         supabase
           .from('stock')
-          .select('id, name, short_name, category, shop_id, qty, cost, sell_price')
+          .select('id, name, short_name, category, shop_id, qty, cost, sell_price, service_count')
           .order('shop_id')
           .order('name')
           .order('id')
@@ -330,6 +331,14 @@ export async function loadDetailRegistries(): Promise<DetailRegistries> {
       qty: Number(s.qty || 0),
       cost: Number(s.cost || 0),
       sellPrice: Number(s.sell_price || 0),
+      /*
+        ค่าตั้งต้นของช่อง "จำนวนครั้ง" ในบล็อก Service (0095).
+
+        ช่องนั้นเลือกค่าของใบงานก่อนเสมอ ค่านี้ใช้เฉพาะตอนที่ใบงานยังว่าง —
+        ซึ่งรวมใบเก่าที่เว้นว่างไว้ด้วย และเกิดตอนแสดงผล ไม่ใช่ด้วยการไล่เขียน
+        ทับข้อมูลเก่า
+      */
+      serviceCount: Number(s.service_count || 0),
     })),
     carModels: (carModelsRes.data ?? []).map((m) => ({
       model: m.model,

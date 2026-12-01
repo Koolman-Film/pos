@@ -1566,6 +1566,7 @@ export type Database = {
           name: string
           qty: number
           sell_price: number
+          service_count: number
           shop_id: string
           short_name: string
           sku: string
@@ -1580,6 +1581,7 @@ export type Database = {
           name: string
           qty?: number
           sell_price?: number
+          service_count?: number
           shop_id: string
           short_name?: string
           sku: string
@@ -1594,6 +1596,7 @@ export type Database = {
           name?: string
           qty?: number
           sell_price?: number
+          service_count?: number
           shop_id?: string
           short_name?: string
           sku?: string

@@ -2,7 +2,7 @@
 --
 -- ไฟล์เดียวจบ สำหรับขึ้นระบบจริง
 --
--- รวม release-0019 ถึง release-0094 และ repair-categories-and-services.sql
+-- รวม release-0019 ถึง release-0095 และ repair-categories-and-services.sql
 -- ไว้ในไฟล์เดียว ตามลำดับที่ระบุไว้ใน docs/RELEASE-post-trial-fixes.md เพื่อไม่ต้อง
 -- เปิดทีละไฟล์แล้ววางทีละครั้งใน SQL Editor สามสิบกว่ารอบ ซึ่งพลาดลำดับได้ง่าย
 --
@@ -13413,6 +13413,53 @@ grant usage, select on sequence shop_notices_id_seq to authenticated;
 grant select, insert, delete on user_notice_reads to authenticated;
 
 insert into supabase_migrations.schema_migrations(version, name) values ('0094', 'shop_notices') on conflict (version) do nothing;
+
+
+
+-- ==========================================================================
+-- supabase/release-0095.sql
+-- ==========================================================================
+
+-- supabase/release-0095.sql
+--
+-- จำนวนครั้ง Service ที่ให้ฟรี เป็นคุณสมบัติของสินค้า
+--
+-- รันต่อจาก release-0094.sql
+--
+-- ปลอดภัยเมื่อรันซ้ำ: add column if not exists
+--
+-- ร้านตอบ 1 ธ.ค. 2569: "ผูกกันด้วย" — จำนวนครั้งล้างฟรีควรผูกกับตัวสินค้า
+-- ไม่ใช่ให้จำเอาแล้วพิมพ์ใหม่ทุกใบงาน
+--
+-- ━━ ช่องนี้มีมาตลอด และหายมาตลอด ━━
+--
+-- แผงรับของในต้นแบบมีช่อง "จำนวนครั้ง Service ที่ให้ฟรี" และไฟล์ Excel นำเข้า
+-- หลาย SKU ก็มีคอลัมน์ "จำนวนครั้ง Service (เฉพาะฟิล์มกันรอย)" ตัวอ่านไฟล์
+-- แปลงค่าเป็นตัวเลขเรียบร้อยด้วยซ้ำ — แล้วทิ้งมันตรงที่ส่งเข้าฐานข้อมูล เพราะ
+-- ตาราง `stock` ไม่มีคอลัมน์รองรับ
+--
+-- เรื่องเดียวกับ `withdrawals.reason` (0093) เป๊ะ ๆ: ช่องที่กรอกแล้วหาย แย่กว่า
+-- ช่องที่ไม่มี เพราะมันสัญญาว่าจะจำให้
+--
+-- ━━ ไม่แตะใบงานเก่า ━━
+--
+-- ร้านสั่งชัด 1 ธ.ค. 2569: "ไม่ยุ่งใบงานเก่า" migration นี้จึงเพิ่มคอลัมน์
+-- อย่างเดียว ไม่เขียนอะไรลงใน `tickets` เลย
+--
+-- จำนวนในใบงานยังเป็นของใบงานนั้น (`extras.Service.serviceCount`) และยังชนะ
+-- ค่าของสินค้าเสมอ เพราะมันคือสิ่งที่ตกลงกับลูกค้าคันนั้นไว้จริง ค่าที่สินค้า
+-- ถือไว้เป็นแค่ค่าตั้งต้นสำหรับใบที่ยังไม่เคยกรอก — ซึ่งรวมใบเก่าที่เว้นว่างไว้
+-- ด้วย และนั่นเกิดขึ้นตอนแสดงผล ไม่ใช่ด้วยการไล่เขียนทับข้อมูลเก่า
+
+set search_path = pos, public, extensions;
+
+alter table stock
+  add column if not exists service_count int not null default 0;
+
+comment on column stock.service_count is
+  'จำนวนครั้ง Service ที่ให้ฟรีเมื่อขายสินค้าตัวนี้ — 0 = ไม่ได้ให้ หรือยังไม่ได้ตั้ง (0095). ใบงานที่กรอกเองไว้ ชนะค่านี้เสมอ.';
+
+insert into supabase_migrations.schema_migrations(version, name) values ('0095', 'stock_service_count') on conflict (version) do nothing;
 
 
 
