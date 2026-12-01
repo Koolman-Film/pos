@@ -2157,7 +2157,9 @@ export type Database = {
           item: string
           qty: number
           shop_id: string
+          reason: string
           status: string
+          ticket_id: string | null
           type: string
           withdrawn_at: string
           withdrawn_by: string
@@ -2170,7 +2172,9 @@ export type Database = {
           item: string
           qty: number
           shop_id: string
+          reason?: string
           status?: string
+          ticket_id?: string | null
           type: string
           withdrawn_at: string
           withdrawn_by: string
@@ -2183,7 +2187,9 @@ export type Database = {
           item?: string
           qty?: number
           shop_id?: string
+          reason?: string
           status?: string
+          ticket_id?: string | null
           type?: string
           withdrawn_at?: string
           withdrawn_by?: string

@@ -274,10 +274,25 @@ export async function adjustStockAction(input: {
   revalidatePath('/stock');
 }
 
+/** เลขใบงานที่มีอยู่จริงเท่านั้น — ที่เหลือคืน null ไม่ใช่โยน error. */
+async function ticketIfExists(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ticketId: string | undefined,
+): Promise<string | null> {
+  const id = (ticketId ?? '').trim();
+  if (!id) return null;
+  const { data } = await supabase.from('tickets').select('id').eq('id', id).maybeSingle();
+  return data?.id ?? null;
+}
+
 export async function withdrawAction(input: {
   id: number;
   qty: number;
   type: string;
+  /** เบิกไปทำอะไร — ฟอร์มมีช่องนี้มาตลอด แต่ไม่เคยถูกเก็บจนถึง 0093. */
+  reason?: string;
+  /** ใบงานที่เกี่ยวข้อง — ว่าง = เบิกใช้ในร้าน (0093). */
+  ticketId?: string;
 }): Promise<void> {
   const session = await requireCapability('stock.withdraw');
   const supabase = await createClient();
@@ -304,6 +319,14 @@ export async function withdrawAction(input: {
     shop_id: row.shop_id,
     qty,
     type: input.type,
+    reason: (input.reason ?? '').trim(),
+    /*
+      ใบงานที่ไม่มีอยู่จริง ต้องไม่ทำให้การเบิกล้มเหลว.
+
+      ของออกจากชั้นไปแล้วตอนที่กดบันทึก การปฏิเสธเพราะพิมพ์เลขใบงานผิด จะทำให้
+      สต็อกไม่ตรงกับของจริงทันที — เก็บการเบิกไว้ก่อน แล้วค่อยไปผูกใบงานทีหลัง
+    */
+    ticket_id: (await ticketIfExists(supabase, input.ticketId)) ?? null,
     withdrawn_by: session.name,
     withdrawn_at: new Date().toISOString(),
     status: 'รออนุมัติ',
