@@ -688,6 +688,7 @@ export type Database = {
         Row: {
           id: number
           list_key: string
+          group_name: string
           shop_id: string | null
           sort_order: number
           value: string
@@ -695,6 +696,7 @@ export type Database = {
         Insert: {
           id?: never
           list_key: string
+          group_name?: string
           shop_id?: string | null
           sort_order?: number
           value: string
@@ -702,6 +704,7 @@ export type Database = {
         Update: {
           id?: never
           list_key?: string
+          group_name?: string
           shop_id?: string | null
           sort_order?: number
           value?: string
