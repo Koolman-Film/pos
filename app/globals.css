@@ -655,3 +655,81 @@ body {
     print-color-adjust: exact;
   }
 }
+
+/*
+  ตารางรายงานการเงินรายเดือน (ร้านขอ 1 ธ.ค. 2569).
+
+  ━━ ตัวเลขชิดขวา ━━
+
+  "ตัวเลขให้ชิดขวา ตามหลักบัญชี" — ไม่ใช่เรื่องความสวย หลักหน่วย สิบ ร้อย ต้อง
+  ตรงกันทุกบรรทัด ถึงจะกวาดตาลงมาแล้วเห็นว่าบรรทัดไหนใหญ่กว่ากันโดยไม่ต้องอ่าน
+  ทีละตัว `tabular-nums` ทำให้เลขทุกตัวกว้างเท่ากัน ไม่งั้น 1 กับ 8 กินที่ไม่
+  เท่ากันแล้วคอลัมน์ก็เบี้ยวอยู่ดี
+
+  ━━ ตัวหนังสือเล็กลง ━━
+
+  ร้านบอกว่าของเดิมใหญ่เกินไป รายงานนี้มีหกตารางซ้อนกัน การเห็นได้ทีละครึ่ง
+  ตารางแปลว่าต้องเลื่อนขึ้นลงเพื่อเทียบสองบรรทัด ซึ่งเป็นงานหลักของรายงานนี้
+*/
+table.finance-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+table.finance-table th,
+table.finance-table td {
+  padding: 5px 8px;
+  line-height: 1.4;
+  border-bottom: 1px solid var(--line-soft, var(--line));
+}
+table.finance-table thead th {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-bottom: 1.5px solid var(--line);
+}
+table.finance-table .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+table.finance-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+table.finance-table tr.group-row td {
+  font-weight: 700;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+table.finance-table tr.total td {
+  font-weight: 700;
+  border-top: 1.5px solid var(--ink);
+  border-bottom: 0;
+}
+
+/*
+  คอลัมน์ "เดือนก่อน" ใช้สีต่างจากเดือนนี้ (ร้านขอ 2 ธ.ค. 2569).
+
+  ทุกตารางในรายงานนี้มีตัวเลขสองชุดวางติดกัน ถ้าเป็นสีเดียวกันหมด ตาจะต้อง
+  อ่านหัวคอลัมน์ทุกครั้งที่เลื่อนลงมาบรรทัดใหม่ เพื่อจำว่าคอลัมน์ไหนคือเดือนไหน
+
+  เลือกสีน้ำเงินอมเทา ไม่ใช่เทาจาง ๆ — เทาจางอ่านได้ว่า "สำคัญน้อยกว่า" ซึ่งไม่
+  จริง ตัวเลขเดือนก่อนคือครึ่งหนึ่งของงานที่รายงานนี้ทำ มันแค่เป็นคนละชุด
+*/
+:root {
+  --prev-ink: #5b6e86;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --prev-ink: #93a7be;
+  }
+}
+:root[data-theme='dark'] {
+  --prev-ink: #93a7be;
+}
+table.finance-table .prev-col,
+table.finance-table thead th.prev-col {
+  color: var(--prev-ink);
+}
