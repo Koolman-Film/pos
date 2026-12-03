@@ -14,7 +14,10 @@ _Last updated 2026-12-03. Update this file at the end of every working session._
   (works with the new schema). Category data: `supabase/snippets/revert-0091-0100-categories.sql`.
 - **Monthly report, open:** 14 of the shop's expense categories have no `group_name`, so the
   monthly report leaves them out of profit (about 23% of November's branch expenses by amount).
-  fai and the shop decide the groups.
+  fai and the shop decide the groups, with the admin-only "ตั้งหมวดใหญ่" panel on the expenses
+  page (branch `fix/expense-category-groups`, not released yet).
+- **Until that branch is released, nobody should add or remove an expense category in
+  production:** the save rebuilds the list and blanks every category's `group_name`.
 - **Before 3 Dec, production** (`finnixpos.kool-man.com`) ran `main` at `eb97ce8` (deployment
   `pos-reyyvmaa3`, promoted 2026-11-10 ~12:55), and its database has every migration
   through **0090**. After the 0086–0089 release the production schema matched the

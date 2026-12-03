@@ -21,6 +21,7 @@ import { suggestCategory, type PastExpense } from '@/lib/domain/expenseSuggest';
 import { LEGACY_METHOD_SUFFIX } from '@/lib/domain/payAccount';
 import { movesMoney, paidWithoutDate } from '@/lib/domain/expenseMoney';
 
+import { ExpenseGroupPanel } from './ExpenseGroupPanel';
 import { groupExpenseReport, NO_SOURCE } from './expenseReport';
 import { StatusPill } from '@/components/ui/StatusPill';
 import type { Shop } from '@/components/ui/PeriodShopFilter';
@@ -199,6 +200,7 @@ export function AccountingModule({
   attachAction,
   detachAction,
   updateOptionListAction,
+  setExpenseCategoryGroupAction,
   accessibleShops = [],
   canSeeAllShops = true,
   moneyAccounts = [],
@@ -237,6 +239,11 @@ export function AccountingModule({
   updateOptionListAction?: (
     listKey: string,
     values: string[],
+  ) => Promise<{ ok: boolean; error?: string }>;
+  /** ตั้งหมวดใหญ่ในรายงานรายเดือนให้กลุ่มค่าใช้จ่าย (`options.manage`). */
+  setExpenseCategoryGroupAction?: (
+    category: string,
+    group: string,
   ) => Promise<{ ok: boolean; error?: string }>;
   accessibleShops?: Shop[];
   canSeeAllShops?: boolean;
@@ -284,6 +291,7 @@ export function AccountingModule({
   const [showTopup, setShowTopup] = useState(false);
   const [shopFilter, setShopFilter] = useState(accessibleShops[0]?.id || 'all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [showGroups, setShowGroups] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
   const [period, setPeriod] = useState<string>(DEFAULT_PERIOD);
   const [periodValue, setPeriodValue] = useState(() => currentMonthValue());
@@ -812,6 +820,17 @@ export function AccountingModule({
         <div className="flex items-center justify-between mb-3 flex-wrap gap-3">
           <h1 className="text-xl font-bold">บัญชี / ค่าใช้จ่าย</h1>
           <div className="flex gap-2 flex-wrap">
+            {allowManageOptions && setExpenseCategoryGroupAction && (
+              <button
+                onClick={() => setShowGroups(!showGroups)}
+                aria-expanded={showGroups}
+                className={`text-sm px-4 py-2 rounded-xl font-semibold flex items-center gap-2 ${
+                  showGroups ? 'btn-primary' : 'btn-outline'
+                }`}
+              >
+                <i className="fa-solid fa-layer-group"></i>ตั้งหมวดใหญ่
+              </button>
+            )}
             {allowTopup && (
               <button
                 onClick={() => {
@@ -840,6 +859,13 @@ export function AccountingModule({
             )}
           </div>
         </div>
+        {showGroups && allowManageOptions && setExpenseCategoryGroupAction && (
+          <ExpenseGroupPanel
+            categories={expenseCategories}
+            groups={expenseCategoryGroups}
+            onSave={setExpenseCategoryGroupAction}
+          />
+        )}
         <div className="flex items-center justify-end mb-4 flex-wrap gap-2">
           <select
             value={shopFilter}

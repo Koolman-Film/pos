@@ -280,6 +280,13 @@ export const PL_GROUPS = [
 /** กลุ่มที่ไม่ใช่ค่าใช้จ่าย — ของที่ซื้อเข้ามาเป็นสินค้าคงเหลือจนกว่าจะขาย (0097). */
 export const STOCK_PURCHASE_GROUP = 'ซื้อสินค้าเข้าสต็อก (ไม่ใช่ค่าใช้จ่าย)';
 
+/** ทุกหมวดใหญ่ที่แอดมินเลือกให้กลุ่มค่าใช้จ่ายได้. */
+export const EXPENSE_GROUPS: readonly string[] = [...PL_GROUPS, STOCK_PURCHASE_GROUP];
+
+export function isExpenseGroup(name: string): boolean {
+  return EXPENSE_GROUPS.includes(name);
+}
+
 /** หมวดเงินเดือนก้อนรวมที่ร้านยังไม่ได้แยกช่าง/ออฟฟิศ (0098). */
 export const UNSPLIT_SALARY = 'เงินเดือน';
 

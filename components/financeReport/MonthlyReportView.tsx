@@ -627,7 +627,7 @@ export function MonthlyReportView({
             <p className="text-xs mt-2 px-3 py-2 rounded-lg" style={warn}>
               <i className="fa-solid fa-circle-exclamation mr-1.5" />
               มีค่าใช้จ่าย {fmt(now.expenses.ungrouped)} บาท ในหมวดที่ยังไม่ได้จัดกลุ่ม —
-              ไปตั้งหมวดใหญ่ให้ในหน้าค่าใช้จ่าย ไม่งั้นมันจะไม่เข้าบรรทัดไหนของงบ
+              ให้แอดมินกด “ตั้งหมวดใหญ่” ในหน้าค่าใช้จ่าย ไม่งั้นมันจะไม่เข้าบรรทัดไหนของงบ
             </p>
           )}
           <Memo>
