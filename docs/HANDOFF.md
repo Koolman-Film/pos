@@ -4,7 +4,7 @@ _Last updated 2026-12-03. Update this file at the end of every working session._
 
 ## Where things stand
 
-- **3 Dec release (PR #15, fai's third `service-schedule-compact` batch):** production runs
+- **3 Dec release (PR #15, fai's third `service-schedule-compact` batch):** production ran
   `e44097e` (deployment `pos-1p6delzhd`) with every migration through **0100**. Schema
   fingerprint matched a fresh local build; the new tables were checked as a real admin in a
   rolled-back block. 0098 relabelled 94 expenses `ขนส่ง/ไปรษณีย์` → `ไปรษณีย์/เอกสาร`.
@@ -14,10 +14,11 @@ _Last updated 2026-12-03. Update this file at the end of every working session._
   (works with the new schema). Category data: `supabase/snippets/revert-0091-0100-categories.sql`.
 - **Monthly report, open:** 14 of the shop's expense categories have no `group_name`, so the
   monthly report leaves them out of profit (about 23% of November's branch expenses by amount).
-  fai and the shop decide the groups, with the admin-only "ตั้งหมวดใหญ่" panel on the expenses
-  page (branch `fix/expense-category-groups`, not released yet).
-- **Until that branch is released, nobody should add or remove an expense category in
-  production:** the save rebuilds the list and blanks every category's `group_name`.
+  fai and the shop decide the groups, with the admin-only "ตั้งหมวดใหญ่" panel on the expenses page.
+- **3 Dec, second release (PR #17):** production runs `700862a` (deployment `pos-z5qwah1xb`), no
+  SQL. Editing the category list no longer blanks every category's `group_name`. Rollback:
+  `vercel promote pos-1p6delzhd-vivatchais-projects.vercel.app --yes`; that version has the bug, so
+  nobody should add or remove an expense category while it is live.
 - **Before 3 Dec, production** (`finnixpos.kool-man.com`) ran `main` at `eb97ce8` (deployment
   `pos-reyyvmaa3`, promoted 2026-11-10 ~12:55), and its database has every migration
   through **0090**. After the 0086–0089 release the production schema matched the
