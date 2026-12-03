@@ -8,7 +8,7 @@ import { fmtThaiDate } from '@/lib/domain/format';
 import { pagedData } from '@/lib/supabase/fetchAll';
 import { createClient } from '@/lib/supabase/server';
 
-import { updateOptionListAction } from '../optionListActions';
+import { setExpenseCategoryGroupAction, updateOptionListAction } from '../optionListActions';
 
 import {
   addExpense,
@@ -209,6 +209,7 @@ export default async function AccountingPage() {
       attachAction={addExpenseAttachments}
       detachAction={deleteExpenseAttachment}
       updateOptionListAction={updateOptionListAction}
+      setExpenseCategoryGroupAction={setExpenseCategoryGroupAction}
       accessibleShops={accessibleShops}
       moneyAccounts={(accountRows ?? []).map((a) => ({
         id: a.id,
