@@ -41,5 +41,3 @@ comment on column withdrawals.ticket_id is
 create index if not exists withdrawals_ticket_idx
   on withdrawals (ticket_id)
   where ticket_id is not null;
-
-insert into supabase_migrations.schema_migrations(version, name) values ('0093', 'withdrawal_reason_ticket') on conflict (version) do nothing;

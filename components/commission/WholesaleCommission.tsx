@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 
 import { ThaiDateInput } from '@/components/ui/ThaiDateInput';
 import type { Shop } from '@/components/ui/PeriodShopFilter';
-import { fmt, fmtThaiDayString } from '@/lib/domain/format';
+import { fmt, fmtThaiDayString, shopDayKey } from '@/lib/domain/format';
 import {
   buildCommission,
   type CommissionPayment,
@@ -29,10 +29,9 @@ const num = { ...cell, textAlign: 'right' as const, whiteSpace: 'nowrap' as cons
 
 /** เดือนก่อนหน้า `YYYY-MM` — ค่าคอมถูกเปิดดูตอนสิ้นเดือน ซึ่งมักหมายถึงเดือนที่เพิ่งจบ. */
 function defaultMonth(): string {
-  const now = new Date();
-  const d = new Date(now.getFullYear(), now.getMonth(), 1);
-  d.setMonth(d.getMonth() - 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  // เดือนตามเวลาร้าน — เซิร์ฟเวอร์เป็น UTC ซึ่งยังอยู่เดือนเก่าจนถึงเจ็ดโมงเช้า
+  const [y, m] = shopDayKey(new Date()).split('-').map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 }
 
 const monthLabel = (m: string) => (m ? fmtThaiDayString(`${m}-01`).replace(/^\d+\s/, '') : '');
@@ -284,7 +283,7 @@ function SchemeCard({
 }) {
   const [adding, setAdding] = useState(false);
   const [shop, setShop] = useState('all');
-  const [from, setFrom] = useState(() => new Date().toISOString().slice(0, 10));
+  const [from, setFrom] = useState(() => shopDayKey(new Date()));
   const [deduct, setDeduct] = useState(true);
   const [tiers, setTiers] = useState<CommissionTier[]>([
     { upToDays: 30, percent: 2 },

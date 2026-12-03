@@ -32,5 +32,3 @@ alter table stock
 
 comment on column stock.service_count is
   'จำนวนครั้ง Service ที่ให้ฟรีเมื่อขายสินค้าตัวนี้ — 0 = ไม่ได้ให้ หรือยังไม่ได้ตั้ง (0095). ใบงานที่กรอกเองไว้ ชนะค่านี้เสมอ.';
-
-insert into supabase_migrations.schema_migrations(version, name) values ('0095', 'stock_service_count') on conflict (version) do nothing;

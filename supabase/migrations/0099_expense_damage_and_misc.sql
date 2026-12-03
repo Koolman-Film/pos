@@ -45,5 +45,3 @@ update option_lists set group_name = 'ต้นทุนขายและบร
  where list_key = 'expense_categories' and value = 'ค่าอะไหล่ทดแทนให้ลูกค้า';
 update option_lists set group_name = 'ค่าใช้จ่ายในการบริหาร', sort_order = 320
  where list_key = 'expense_categories' and value = 'ค่าใช้จ่ายเบ็ดเตล็ด';
-
-insert into supabase_migrations.schema_migrations(version, name) values ('0099', 'expense_damage_and_misc') on conflict (version) do nothing;

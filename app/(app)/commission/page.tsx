@@ -4,6 +4,7 @@ import {
 } from '@/components/commission/CommissionModule';
 import type { CommissionPayment, CommissionScheme } from '@/lib/domain/wholesaleCommission';
 import { getSessionContext } from '@/lib/auth/session';
+import { fetchAllRows } from '@/lib/supabase/fetchAll';
 import { createClient } from '@/lib/supabase/server';
 
 import { addCommissionRule, saveWholesaleCommissionScheme } from './actions';
@@ -55,21 +56,28 @@ export default async function CommissionPage() {
 
     RLS กรองสาขาให้เองอยู่แล้ว
   */
-  const [{ data: payRows }, { data: schemeRows }] = await Promise.all([
-    supabase
-      .from('order_payments')
-      .select(
-        'amount, paid_at, is_cheque, cheque_no, cheque_date, bounced_at, order_id, orders(shop_id, sales_by)',
-      )
-      .order('paid_at', { ascending: false })
-      .limit(5000),
+  const [payRows, { data: schemeRows, error: schemeError }] = await Promise.all([
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from('order_payments')
+          .select(
+            'amount, paid_at, is_cheque, cheque_no, cheque_date, bounced_at, order_id, orders!inner(shop_id, sales_by)',
+          )
+          // PO ในถังขยะไม่ก่อให้เกิดค่าคอม
+          .is('orders.deleted_at', null)
+          .order('id')
+          .range(from, to),
+      'order_payments (commission)',
+    ),
     supabase
       .from('ws_commission_schemes')
       .select('id, shop_id, effective_from, tiers, deduct_bounced, note')
       .order('effective_from', { ascending: false }),
   ]);
+  if (schemeError) throw new Error(`ws_commission_schemes: ${schemeError.message}`);
 
-  const wsPayments: CommissionPayment[] = (payRows ?? [])
+  const wsPayments: CommissionPayment[] = payRows
     .filter((p) => p.orders)
     .map((p) => ({
       orderId: p.order_id,

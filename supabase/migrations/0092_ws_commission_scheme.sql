@@ -63,11 +63,13 @@ comment on column ws_commission_schemes.deduct_bounced is
 /*
   หนึ่งสาขา หนึ่งวันที่เริ่มใช้ ได้กติกาเดียว.
 
-  `coalesce` เพราะ null ไม่เท่ากับ null ในดัชนี unique — ถ้าไม่ใส่ กติกา
+  `nulls not distinct` เพราะ null ไม่เท่ากับ null ในดัชนี unique — ถ้าไม่ใส่ กติกา
   "ทุกสาขา" ของวันเดียวกันจะซ้ำกันได้ไม่จำกัด แล้วการคำนวณจะหยิบอันไหนก็ได้
+  ใช้ `coalesce(shop_id, '')` ไม่ได้ — upsert จากแอปอ้างดัชนีที่เป็นนิพจน์ไม่ได้ (42P10)
 */
-create unique index if not exists ws_commission_schemes_key
-  on ws_commission_schemes (coalesce(shop_id, ''), effective_from);
+drop index if exists ws_commission_schemes_key;
+create unique index ws_commission_schemes_key
+  on ws_commission_schemes (shop_id, effective_from) nulls not distinct;
 
 create index if not exists ws_commission_schemes_from_idx
   on ws_commission_schemes (effective_from desc);
@@ -83,5 +85,3 @@ create policy ws_commission_schemes_rw on ws_commission_schemes for all
 
 grant select, insert, update, delete on ws_commission_schemes to authenticated;
 grant usage, select on sequence ws_commission_schemes_id_seq to authenticated;
-
-insert into supabase_migrations.schema_migrations(version, name) values ('0092', 'ws_commission_scheme') on conflict (version) do nothing;

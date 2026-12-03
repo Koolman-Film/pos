@@ -146,5 +146,3 @@ end $$;
 
 comment on column option_lists.group_name is
   'หมวดใหญ่ของงบกำไรขาดทุน: ต้นทุนขายและบริการ / ค่าใช้จ่ายในการขาย / ค่าใช้จ่ายในการบริหาร / ต้นทุนทางการเงิน (0098). "ซื้อสินค้าเข้าสต็อก (ไม่ใช่ค่าใช้จ่าย)" ไม่ถูกนับในยอดค่าใช้จ่าย. ว่าง = ยังไม่จัดหมวด ไปรวมท้ายรายงาน.';
-
-insert into supabase_migrations.schema_migrations(version, name) values ('0098', 'expense_pl_structure') on conflict (version) do nothing;

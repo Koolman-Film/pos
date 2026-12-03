@@ -288,4 +288,3 @@ $$;
 
 revoke all on function save_ticket_children(text, jsonb, jsonb) from public, anon;
 grant execute on function save_ticket_children(text, jsonb, jsonb) to authenticated;
-insert into supabase_migrations.schema_migrations(version, name) values ('0091', 'item_rework_qty') on conflict (version) do nothing;
