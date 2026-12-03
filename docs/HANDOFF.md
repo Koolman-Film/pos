@@ -1,10 +1,21 @@
 # Handoff
 
-_Last updated 2026-11-10. Update this file at the end of every working session._
+_Last updated 2026-12-03. Update this file at the end of every working session._
 
 ## Where things stand
 
-- **Production** (`finnixpos.kool-man.com`) runs `main` at `eb97ce8` (deployment
+- **3 Dec release (PR #15, fai's third `service-schedule-compact` batch):** production runs
+  `e44097e` (deployment `pos-1p6delzhd`) with every migration through **0100**. Schema
+  fingerprint matched a fresh local build; the new tables were checked as a real admin in a
+  rolled-back block. 0098 relabelled 94 expenses `ขนส่ง/ไปรษณีย์` → `ไปรษณีย์/เอกสาร`.
+  Open tabs from the old version cannot save until refreshed ("Failed to find Server Action").
+- **Backup and revert for that release:** schema `pos_backup_20261203` (6 tables + function
+  definitions). App rollback: `vercel promote pos-reyyvmaa3-vivatchais-projects.vercel.app --yes`
+  (works with the new schema). Category data: `supabase/snippets/revert-0091-0100-categories.sql`.
+- **Monthly report, open:** 14 of the shop's expense categories have no `group_name`, so the
+  monthly report leaves them out of profit (about 23% of November's branch expenses by amount).
+  fai and the shop decide the groups.
+- **Before 3 Dec, production** (`finnixpos.kool-man.com`) ran `main` at `eb97ce8` (deployment
   `pos-reyyvmaa3`, promoted 2026-11-10 ~12:55), and its database has every migration
   through **0090**. After the 0086–0089 release the production schema matched the
   rehearsal database on all six schema categories (`supabase/snippets/fingerprint.sql`).
@@ -90,9 +101,7 @@ and deleted_at is null and not locked`). 5 more are locked.
 commits are on `main` under new hashes. fai should reset that branch to `main` (not
 merge `main` into it) before continuing.
 
-**Migration numbers:** prod is at 0090 (released 2026-11-10). 0091–0100 are taken by fai's
-third `service-schedule-compact` batch (branch `integrate/service-schedule-compact-3`, not
-released; its `notice_state` was renumbered 0090 → 0100). **The next free number is 0101.**
+**Migration numbers:** prod is at 0100 (released 2026-12-03). **The next free number is 0101.**
 
 ## Owner actions pending (not code)
 
@@ -102,6 +111,7 @@ released; its `notice_state` was renumbered 0090 → 0100). **The next free numb
 | now (was due ~4 Oct)  | Drop `pos_backup_20260927` the same way.                                                                                                               |
 | ~23 Oct               | Drop `pos_backup_20261016` once the 16 Oct release has run a week without trouble. Until then it is the revert path.                                   |
 | ~17 Nov               | Drop `pos_backup_20261110` once the 10 Nov release has run a week without trouble. Until then it is the revert path.                                   |
+| ~10 Dec               | Drop `pos_backup_20261203` once the 3 Dec release has run a week without trouble and the category question is settled.                                 |
 | now                   | Decide what to do with the empty POs WS-FN-0043 … 0047 (see 1.5).                                                                                      |
 | once                  | Re-run any revenue report or export taken between ~17:00 and ~22:45 on 27 Sep (1.4).                                                                   |
 | once                  | The bookkeeper records payments for the 11 insurance policies sold before 0071 (฿48,000).                                                              |

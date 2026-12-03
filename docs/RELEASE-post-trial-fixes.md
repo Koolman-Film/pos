@@ -14,6 +14,8 @@
 > backup `pos_backup_20261110`, revert `supabase/snippets/revert-0086-0089.sql`.
 > **0090** (row 71) was released to production on 2026-11-10 (PR #11);
 > revert `supabase/snippets/revert-0090.sql`.
+> **0091–0100** (rows 72–81) were released to production on 2026-12-03 (PR #15);
+> backup `pos_backup_20261203`.
 
 It began as the runbook for the batch that came out of the shop's trial run
 (branch `claude/post-trial-fixes-a16ecc`, now merged) and has grown one row per
