@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 
 import { getSessionContext } from '@/lib/auth/session';
-import { itemNetPrice } from '@/lib/domain/tickets';
+import { branchShare, finnixShare, type ItemShare } from '@/lib/domain/finnixShare';
 import {
   monthOf,
   previousMonth,
@@ -13,6 +13,7 @@ import {
   type Receipt,
   type SaleDoc,
 } from '@/lib/domain/monthlyFinance';
+import { orderTotal } from '@/lib/domain/orders';
 import { fetchAllRows } from '@/lib/supabase/fetchAll';
 import { createClient } from '@/lib/supabase/server';
 
@@ -79,7 +80,7 @@ export async function loadMonthlyReport(
             .from('tickets')
             .select(
               'id, shop_id, status, revenue_kind, pickup_date, ' +
-                'ticket_items(category, sold_price, discount_type, discount_value, revenue_kind), ' +
+                'ticket_items(category, sold_price, discount_type, discount_value, revenue_kind, finnix_amount), ' +
                 'ticket_payments(amount, paid_at), ' +
                 'ticket_status_history(status, changed_at), ' +
                 'ticket_documents(doc_type)',
@@ -95,7 +96,9 @@ export async function loadMonthlyReport(
             .from('orders')
             .select(
               'id, shop_id, delivered_at, ' +
-                'order_items(name, qty, requested_price), ' +
+                'order_items(uid, name, qty, requested_price), ' +
+                'order_returns(item_name, item_uid, qty), ' +
+                'order_adjustments(amount, status), ' +
                 'order_payments(amount, paid_at, cleared_at, bounced_at, is_cheque)',
             )
             .is('deleted_at', null)
@@ -137,7 +140,7 @@ export async function loadMonthlyReport(
   }
   for (const o of (orderRows ?? []) as unknown as OrderRow[]) {
     if (!inScope(o.shop_id)) continue;
-    docs.push(orderDoc(o));
+    docs.push(orderDoc(o, costByTicket.get(o.id) ?? 0));
   }
 
   const expenses: ExpenseRow[] = ((expenseRows ?? []) as unknown as ExpenseRaw[])
@@ -186,6 +189,7 @@ type ItemRow = {
   discount_type: string | null;
   discount_value: number | string | null;
   revenue_kind: string | null;
+  finnix_amount: number | string | null;
 };
 
 type TicketRow = {
@@ -205,7 +209,16 @@ type OrderRow = {
   shop_id: string;
   delivered_at: string | null;
   order_items:
-    { name: string; qty: number | string | null; requested_price: number | string | null }[] | null;
+    | {
+        uid: string | null;
+        name: string;
+        qty: number | string | null;
+        requested_price: number | string | null;
+      }[]
+    | null;
+  order_returns:
+    { item_name: string; item_uid: string | null; qty: number | string | null }[] | null;
+  order_adjustments: { amount: number | string | null; status: string | null }[] | null;
   order_payments:
     | {
         amount: number | string | null;
@@ -248,31 +261,27 @@ function discountKind(v: string | null): 'amount' | 'percent' | undefined {
   return v === 'percent' || v === 'amount' ? v : undefined;
 }
 
+function shareOf(i: ItemRow): ItemShare {
+  return {
+    soldPrice: num(i.sold_price),
+    discountType: discountKind(i.discount_type),
+    discountValue: num(i.discount_value),
+    finnixAmount: i.finnix_amount ?? undefined,
+    revenueKind: i.revenue_kind ?? undefined,
+  };
+}
+
 function ticketDoc(t: TicketRow, materialCost: number): SaleDoc {
   const items = t.ticket_items ?? [];
   // รับแทน Finnix ทั้งใบ หรือทีละบรรทัด (0031/0068)
   const own = items.filter((i) => (i.revenue_kind ?? '') !== 'รับแทน');
-  const gross = own.reduce((s, i) => s + num(i.sold_price), 0);
-  const total = own.reduce(
-    (s, i) =>
-      s +
-      itemNetPrice({
-        soldPrice: num(i.sold_price),
-        discountType: discountKind(i.discount_type),
-        discountValue: num(i.discount_value),
-      }),
-    0,
-  );
+  // บรรทัดที่แบ่งกับ Finnix นับเฉพาะส่วนของสาขา — กติกาเดียวกับรายงานรายได้ (0084)
+  const gross = own.reduce((s, i) => s + num(i.sold_price) - finnixShare(shareOf(i)), 0);
+  const total = own.reduce((s, i) => s + branchShare(shareOf(i)), 0);
   const byCategory: Record<string, number> = {};
   for (const i of own) {
     const cat = (i.category ?? '').trim() || 'อื่นๆ';
-    byCategory[cat] =
-      (byCategory[cat] ?? 0) +
-      itemNetPrice({
-        soldPrice: num(i.sold_price),
-        discountType: discountKind(i.discount_type),
-        discountValue: num(i.discount_value),
-      });
+    byCategory[cat] = (byCategory[cat] ?? 0) + branchShare(shareOf(i));
   }
   return {
     id: t.id,
@@ -293,8 +302,25 @@ function ticketDoc(t: TicketRow, materialCost: number): SaleDoc {
   };
 }
 
-function orderDoc(o: OrderRow): SaleDoc {
-  const total = (o.order_items ?? []).reduce((s, i) => s + num(i.qty) * num(i.requested_price), 0);
+function orderDoc(o: OrderRow, materialCost: number): SaleDoc {
+  // ยอดที่ลูกค้าต้องจ่ายจริง หักของคืนและการปรับราคาที่อนุมัติแล้ว
+  const total = orderTotal({
+    items: (o.order_items ?? []).map((i) => ({
+      uid: i.uid ?? '',
+      name: i.name,
+      qty: num(i.qty),
+      requestedPrice: num(i.requested_price),
+    })),
+    returns: (o.order_returns ?? []).map((r) => ({
+      item: r.item_name,
+      itemUid: r.item_uid ?? '',
+      qty: num(r.qty),
+    })),
+    adjustments: (o.order_adjustments ?? []).map((a) => ({
+      amount: num(a.amount),
+      status: a.status ?? undefined,
+    })),
+  });
   return {
     id: o.id,
     shop: o.shop_id,
@@ -319,7 +345,7 @@ function orderDoc(o: OrderRow): SaleDoc {
       .filter((p) => p.on),
     // ขายส่งออกใบกำกับภาษีผ่านคนละทาง — ยังไม่ถอด VAT จนกว่าร้านจะยืนยัน
     taxInvoice: false,
-    materialCost: 0,
+    materialCost,
     byCategory: { ขายส่ง: total },
     cars: 0,
   };
@@ -342,8 +368,16 @@ async function loadTicketCosts(
         .from('stock_movements')
         .select('document_id, change, cost_total')
         .not('document_id', 'is', null)
-        // เฉพาะของที่ใบงานตัดจริง — การเบิกใช้ภายในมีเอกสารของตัวเอง (0093)
-        .eq('kind', 'ใบงาน')
+        // ของที่ใบงานและ PO ตัดจริง หักของที่คืนกลับ — การเบิกใช้ภายในมีเอกสารของตัวเอง (0093)
+        .in('kind', [
+          'ใบงาน',
+          'ยกเลิกใบงาน',
+          'กู้คืนใบงาน',
+          'ขายส่ง',
+          'ลบ PO ขายส่ง',
+          'กู้คืน PO ขายส่ง',
+          'รับคืนขายส่ง',
+        ])
         .order('id')
         .range(from, to),
     'stock_movements',
