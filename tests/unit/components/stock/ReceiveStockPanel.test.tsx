@@ -44,10 +44,7 @@ const product = (id: number, name: string, shop: string): StockItem =>
     sellPrice: 1600,
   }) as unknown as StockItem;
 
-const stock = [
-  product(1, 'ฟิล์ม 3M CRM 60%', 'cm'),
-  product(2, 'ฟิล์ม FINNIX CT 40%', 'cm'),
-];
+const stock = [product(1, 'ฟิล์ม 3M CRM 60%', 'cm'), product(2, 'ฟิล์ม FINNIX CT 40%', 'cm')];
 const shops = [
   { id: 'cm', name: 'FINNIX FILM เชียงใหม่' },
   { id: 'lp', name: 'FINNIX FILM ลำพูน' },
@@ -160,9 +157,9 @@ describe('รับสินค้าเข้าสต็อก — หนึ�
     const { user, receiveAction } = renderPanel({ suppliers: ['3M', 'FINNIX'] });
     const box = screen.getByLabelText('ผู้ขาย');
     const listId = box.getAttribute('list')!;
-    const options = Array.from(
-      document.getElementById(listId)!.querySelectorAll('option'),
-    ).map((o) => o.value);
+    const options = Array.from(document.getElementById(listId)!.querySelectorAll('option')).map(
+      (o) => o.value,
+    );
     expect(options).toEqual(['3M', 'FINNIX']);
 
     await user.type(box, 'ร้านใหม่ที่ไม่เคยซื้อ');

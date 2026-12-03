@@ -1,25 +1,5 @@
 # Release catalogue — migrations 0012 onward
 
-# Release runbook — post-trial fixes (migrations 0012–0090)
-
-# Release runbook — post-trial fixes (migrations 0012–0091)
-
-# Release runbook — post-trial fixes (migrations 0012–0092)
-
-# Release runbook — post-trial fixes (migrations 0012–0093)
-
-# Release runbook — post-trial fixes (migrations 0012–0094)
-
-# Release runbook — post-trial fixes (migrations 0012–0095)
-
-# Release runbook — post-trial fixes (migrations 0012–0096)
-
-# Release runbook — post-trial fixes (migrations 0012–0097)
-
-# Release runbook — post-trial fixes (migrations 0012–0098)
-
-# Release runbook — post-trial fixes (migrations 0012–0099)
-
 > **Status 2026-09-30:** every migration through **0076** is applied to production
 > (verified by schema fingerprint, `supabase/snippets/fingerprint.sql`). This file
 > is now the **catalogue** — what each migration does and what it risks — plus the
@@ -40,17 +20,8 @@ It began as the runbook for the batch that came out of the shop's trial run
 migration since.
 
 ชุดแรกของไฟล์นี้คือ 0012–0037 ที่ออกมาจากการทดลองใช้ ตั้งแต่นั้นมีงานตามมาอีก
-หลายชุดจนถึง 0099 ทุกชุดใช้ runbook เดียวกันนี้ และ `release-GO-LIVE.sql` รวม
+หลายชุดจนถึง 0100 ทุกชุดใช้ runbook เดียวกันนี้ และ `release-GO-LIVE.sql` รวม
 ไว้ให้หมดแล้ว
-
-This is the batch that came out of the shop's trial run. [DEPLOYMENT.md](./DEPLOYMENT.md)
-is the first-launch runbook; this file only covers what shipping THIS batch to an
-environment that is already live needs.
-
-Everything below has been applied to a local Supabase and verified there. Nothing
-has been run against a hosted project — that needs an account only you can log
-into, and the production database is shared with the Koolman finance app (see the
-warning in DEPLOYMENT.md), so it is worth doing deliberately rather than fast.
 
 ## 1. Merge
 
@@ -70,8 +41,8 @@ into the Dashboard SQL Editor. Each file stamps its own version into
 
 ### ขึ้นระบบจริง: ไฟล์เดียวจบ
 
-`supabase/release-GO-LIVE.sql` รวมลำดับที่ 3 ถึง 74 ในตารางข้างล่าง
-(`release-0019` … `release-0099` และ `repair-categories-and-services.sql`)
+`supabase/release-GO-LIVE.sql` รวมลำดับที่ 3 ถึง 82 ในตารางข้างล่าง
+(`release-0019` … `release-0100` และ `repair-categories-and-services.sql`)
 ไว้ในไฟล์เดียว เปิด SQL Editor วางทั้งไฟล์แล้วกด Run ครั้งเดียว
 
 ปลอดภัยเมื่อรันซ้ำ ทดสอบด้วยการรันสองรอบติดกันบนฐานข้อมูลที่มีทุกอย่างครบแล้ว
@@ -172,7 +143,8 @@ it twice changes nothing, and each records its versions in
 | 78    | `supabase/release-0097.sql`                   | a normal connection                                 |
 | 79    | `supabase/release-0098.sql`                   | a normal connection                                 |
 | 80    | `supabase/release-0099.sql`                   | a normal connection                                 |
-| 81    | `supabase/repair-categories-and-services.sql` | a normal connection                                 |
+| 81    | `supabase/release-0100.sql`                   | a normal connection                                 |
+| 82    | `supabase/repair-categories-and-services.sql` | a normal connection                                 |
 
 `release-0019.sql` is separate because 0019 was written after the first file had
 already been handed over. If nothing has been run yet, running all eighty-two in order
@@ -415,14 +387,6 @@ In this order, as an admin:
     ไม่มีช่องบอกความหมาย **ถ้าเปลี่ยนชื่อสถานะนี้ หรือเพิ่มสถานะอื่นที่แปลว่า
     เลิกแล้ว ต้องกลับมาแก้บรรทัดนั้น** ไม่งั้นงานที่ยกเลิกจะกลับขึ้นคิวเงียบ ๆ
 
-    ระบบอ่านเลขท้ายชื่อเฉพาะหมวด **ฟิล์มกรองแสง** กับ **ฟิล์มกันรอย** เท่านั้น
-    สินค้าหมวดอื่นที่ชื่อบังเอิญลงท้ายด้วยเลขในวงเล็บ จะไม่ถูกอ่านเป็นตารางฟุต
-
-18. **พิมพ์รายงานสรุปการขาย** — ขายส่ง → รายงานสรุป → ปุ่ม PDF กระดาษต้องออกมา
-    **แนวนอน** และ **มีสี** (แถบสามหัวข้อ กับสีสถานะการชำระ) ถ้าออกมาขาวดำ ให้
-    ติ๊ก “Background graphics” ในกล่องพิมพ์ของเบราว์เซอร์ ซึ่งเป็นสวิตช์ของ
-    เครื่องผู้ใช้ ไม่ใช่ของระบบ
-
 19. **เลขที่เช็คและวันที่หน้าเช็คในรายงานสรุป** — เปิด ขายส่ง → รายงานสรุป
     กับ PO ที่รับเช็คไว้ แถวการชำระเงินต้องเขียน **เช็ค `<เลขที่>` `<ธนาคาร>`**
     ในช่องวิธีการชำระ (ข้อความเดียวกับหัวข้อ “เช็ค/เงินที่แจ้งแล้ว” ด้านบนแบบ
@@ -477,7 +441,7 @@ In this order, as an admin:
     ชื่อสาขาจึงขึ้นอยู่ทางขวาของแต่ละบรรทัด ให้เห็นว่ากำลังจะแก้ของสาขาไหน
     พิมพ์แล้วไม่เจอ ต้องขึ้นว่า “ไม่พบรายการที่ค้นหา” ไม่ใช่กล่องเปล่า
 
-23. **"มีอะไรใหม่" (0090)** — ต้องรัน `release-0090.sql` ก่อน ไม่งั้นจุดสีกับ
+23. **"มีอะไรใหม่" (0100)** — ต้องรัน `release-0100.sql` ก่อน ไม่งั้นจุดสีกับ
     แถบจะไม่ขึ้นเลย (หน้าจอจะเงียบ ไม่ error)
 
     เข้าระบบด้วยบัญชีที่ยังไม่เคยอ่าน — ใต้หัวข้อต้องมีแถบ **"ระบบอัปเดตแล้ว ·

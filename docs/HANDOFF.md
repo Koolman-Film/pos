@@ -90,8 +90,9 @@ and deleted_at is null and not locked`). 5 more are locked.
 commits are on `main` under new hashes. fai should reset that branch to `main` (not
 merge `main` into it) before continuing.
 
-**Migration numbers:** prod is at 0090 (released 2026-11-10). **The next free number
-is 0091.**
+**Migration numbers:** prod is at 0090 (released 2026-11-10). 0091–0100 are taken by fai's
+third `service-schedule-compact` batch (branch `integrate/service-schedule-compact-3`, not
+released; its `notice_state` was renumbered 0090 → 0100). **The next free number is 0101.**
 
 ## Owner actions pending (not code)
 

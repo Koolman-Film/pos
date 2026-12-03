@@ -77,5 +77,3 @@ update option_lists
 
 comment on column option_lists.group_name is
   'หมวดใหญ่ที่ตัวเลือกนี้ไปรวมอยู่ในรายงาน — ว่าง = ยังไม่จัดหมวด (0096). กลุ่ม "ซื้อสินค้าเข้าสต็อก (ไม่ใช่ค่าใช้จ่าย)" ไม่ถูกนับในยอดค่าใช้จ่ายดำเนินงาน (0097).';
-
-insert into supabase_migrations.schema_migrations(version, name) values ('0097', 'expense_groups_accounting_fix') on conflict (version) do nothing;

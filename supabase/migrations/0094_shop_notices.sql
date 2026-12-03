@@ -64,10 +64,10 @@ create index if not exists shop_notices_window_idx
 
 -- ━━ ใครกดรับทราบประกาศไหนแล้ว ━━
 --
--- รายเรื่อง ไม่ใช่รายรุ่นเหมือน `user_notice_state` (0090) เพราะประกาศไม่ได้มา
+-- รายเรื่อง ไม่ใช่รายรุ่นเหมือน `user_notice_state` (0100) เพราะประกาศไม่ได้มา
 -- เป็นชุด มันมาทีละใบและหมดอายุไม่พร้อมกัน
 --
--- อยู่ในฐานข้อมูล ไม่ใช่ในเบราว์เซอร์ ด้วยเหตุผลเดียวกับ 0090 และ 0058:
+-- อยู่ในฐานข้อมูล ไม่ใช่ในเบราว์เซอร์ ด้วยเหตุผลเดียวกับ 0100 และ 0058:
 -- เครื่องหน้าร้านใช้ร่วมกันหลายคน คนแรกที่กดปิดจะปิดแทนทุกคนที่มาใช้ต่อ
 create table if not exists user_notice_reads (
   user_id uuid not null default auth.uid()
@@ -112,5 +112,3 @@ create policy user_notice_reads_own on user_notice_reads
 grant select, insert, update, delete on shop_notices to authenticated;
 grant usage, select on sequence shop_notices_id_seq to authenticated;
 grant select, insert, delete on user_notice_reads to authenticated;
-
-insert into supabase_migrations.schema_migrations(version, name) values ('0094', 'shop_notices') on conflict (version) do nothing;

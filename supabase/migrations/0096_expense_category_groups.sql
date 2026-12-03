@@ -75,5 +75,3 @@ update option_lists set group_name = 'ค่าใช้จ่ายบริห
   where list_key = 'expense_categories' and value = 'ค่าวัสดุสิ้นเปลือง' and shop_id is null;
 update option_lists set group_name = 'ค่าใช้จ่ายบริหาร', sort_order = 406
   where list_key = 'expense_categories' and value = 'การตลาด' and shop_id is null;
-
-insert into supabase_migrations.schema_migrations(version, name) values ('0096', 'expense_category_groups') on conflict (version) do nothing;

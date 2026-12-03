@@ -104,7 +104,9 @@ export function monthOf(day: string): string {
  *
  * วันหน้าเช็คที่อยู่ก่อนวันรับ (กรอกผิด) นับเป็น 0 ไม่ใช่ติดลบ
  */
-export function chequeDays(p: Pick<CommissionPayment, 'isCheque' | 'paidAt' | 'chequeDate'>): number {
+export function chequeDays(
+  p: Pick<CommissionPayment, 'isCheque' | 'paidAt' | 'chequeDate'>,
+): number {
   if (!p.isCheque || !p.chequeDate || !p.paidAt) return 0;
   const from = Date.parse(`${p.paidAt}T00:00:00Z`);
   const to = Date.parse(`${p.chequeDate}T00:00:00Z`);
@@ -129,7 +131,8 @@ export function schemeFor(
   const usable = schemes
     .filter((s) => s.effectiveFrom <= onDate && (s.shopId === shopId || s.shopId === null))
     .sort((a, b) => {
-      if (a.effectiveFrom !== b.effectiveFrom) return b.effectiveFrom.localeCompare(a.effectiveFrom);
+      if (a.effectiveFrom !== b.effectiveFrom)
+        return b.effectiveFrom.localeCompare(a.effectiveFrom);
       // วันเดียวกัน: ของสาขาชนะของกลาง
       return (b.shopId ? 1 : 0) - (a.shopId ? 1 : 0);
     });
