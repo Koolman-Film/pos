@@ -261,6 +261,7 @@ export type Database = {
       expenses: {
         Row: {
           expense_kind: string
+          stock_doc_no: string | null
           amount: number
           category: string
           description: string
@@ -274,6 +275,7 @@ export type Database = {
         }
         Insert: {
           expense_kind?: string
+          stock_doc_no?: string | null
           amount: number
           category: string
           description: string
@@ -287,6 +289,7 @@ export type Database = {
         }
         Update: {
           expense_kind?: string
+          stock_doc_no?: string | null
           amount?: number
           category?: string
           description?: string

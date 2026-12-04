@@ -208,6 +208,8 @@ export function StockModule({
   insurancePlans = [],
   movements = [],
   suppliers = [],
+  paymentSources = [],
+  today = '',
   openTickets = [],
   reportMovements = [],
   reworkByTicket = {},
@@ -243,6 +245,10 @@ export function StockModule({
   movements?: StockMovement[];
   /** ชื่อผู้ขายที่เคยกรอกไว้ในใบส่งของ — ให้เลือกซ้ำได้ ไม่ต้องพิมพ์ใหม่ทุกครั้ง. */
   suppliers?: string[];
+  /** แหล่งเงินที่จ่ายค่าของได้ — ส่งต่อให้แผงรับของ (0101). */
+  paymentSources?: string[];
+  /** วันนี้ตามเวลาร้าน YYYY-MM-DD — ค่าตั้งต้นของวันที่จ่าย. */
+  today?: string;
   /** ใบงานที่ยังเปิดอยู่ — ให้เลือกตอนเบิกของไปใช้กับงานลูกค้า (0093). */
   openTickets?: { id: string; customer: string; plate: string }[];
   /** การเคลื่อนไหวทุกประเภทในช่วงที่เลือก — วัตถุดิบของรายงานสต็อก. */
@@ -1758,6 +1764,8 @@ export function StockModule({
             setCategories={setCategories}
             shops={accessibleShops}
             suppliers={suppliers}
+            paymentSources={paymentSources}
+            today={today}
             canSeePrices={canSeePrices}
             receiveAction={actions.receiveDelivery}
             onDirtyChange={setAddStockDirty}

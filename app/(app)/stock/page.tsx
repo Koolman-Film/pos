@@ -1,7 +1,7 @@
 import { getSessionContext } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { fetchAllRows, pagedData } from '@/lib/supabase/fetchAll';
-import { fmtThaiDate } from '@/lib/domain/format';
+import { fmtThaiDate, shopDayKey } from '@/lib/domain/format';
 import {
   StockModule,
   type StockItem,
@@ -340,6 +340,28 @@ export default async function StockPage({
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b, 'th'));
 
+  /*
+    แหล่งเงินสำหรับช่อง 'จ่ายแล้ว' ของแผงรับของ (0101).
+
+    ชื่อบัญชีมาก่อน แล้วตามด้วยตัวเลือกที่พิมพ์ไว้เอง หลักเดียวกับหน้าค่าใช้จ่าย
+    — ค่าใช้จ่ายเก็บ 'ป้ายชื่อ' ที่จ่ายออก แล้วสมุดบัญชีจับป้ายนั้นกลับไปหาบัญชี
+    ป้ายที่ไม่มีบัญชีไหนรับ จะไม่เข้ายอดคงเหลือของใคร
+  */
+  const [{ data: accountRows }, { data: sourceRows }] = await Promise.all([
+    supabase.from('money_accounts').select('name').eq('active', true).order('sort_order'),
+    supabase
+      .from('option_lists')
+      .select('value')
+      .eq('list_key', 'payment_sources')
+      .order('sort_order'),
+  ]);
+  const paymentSources = [
+    ...new Set([
+      ...(accountRows ?? []).map((a) => String(a.name ?? '').trim()),
+      ...(sourceRows ?? []).map((o) => String(o.value ?? '').trim()),
+    ]),
+  ].filter(Boolean);
+
   // ล็อตสินค้า (migration 0027) — what each round of buying cost, and how much
   // of it is left. Capped like the ledger; the panel shows recent deliveries.
   const { data: batchRows } = await supabase
@@ -399,6 +421,8 @@ export default async function StockPage({
       insurancePlans={insurancePlans}
       movements={movements}
       suppliers={suppliers}
+      paymentSources={paymentSources}
+      today={shopDayKey(new Date())}
       reportMovements={reportMovements.map((m) => ({
         itemName: m.item_name,
         shop: m.shop_id,

@@ -6,6 +6,9 @@ import { ManagedDropdown } from '@/components/ui/ManagedDropdown';
 import { SearchableSelect, type SearchableOption } from '@/components/ui/SearchableSelect';
 import type { Shop } from '@/components/ui/PeriodShopFilter';
 
+import { fmt } from '@/lib/domain/format';
+import { purchaseTotal, type PurchasePayment } from '@/lib/domain/stockPurchaseExpense';
+
 import type { StockItem } from './StockModule';
 
 /**
@@ -62,7 +65,13 @@ export type ReceiveLineCall =
       unitLabel?: string;
     };
 
-export type ReceiveResult = { ok: boolean; received: number; error?: string };
+export type ReceiveResult = {
+  ok: boolean;
+  received: number;
+  error?: string;
+  /** ของเข้าครบแล้ว แต่มีเรื่องที่คนคีย์ต้องไปทำต่อเอง เช่นบันทึกค่าใช้จ่ายไม่ผ่าน (0101). */
+  warning?: string;
+};
 
 let nextKey = 1;
 
@@ -120,6 +129,8 @@ export function ReceiveStockPanel({
   setCategories,
   shops,
   suppliers,
+  paymentSources = [],
+  today = '',
   canSeePrices,
   receiveAction,
   onDirtyChange,
@@ -132,6 +143,10 @@ export function ReceiveStockPanel({
   shops: Shop[];
   /** ชื่อผู้ขายที่เคยกรอกไว้ — เลือกซ้ำได้ และพิมพ์ชื่อใหม่ก็ได้. */
   suppliers: string[];
+  /** แหล่งเงินที่จ่ายค่าของได้ — ชื่อบัญชีและตัวเลือกในหน้าค่าใช้จ่าย (0101). */
+  paymentSources?: string[];
+  /** วันนี้ 'YYYY-MM-DD' ตามเวลาร้าน — ค่าตั้งต้นของวันที่จ่าย. */
+  today?: string;
   canSeePrices: boolean;
   /** บอกขึ้นไปว่ามีของค้างอยู่ในฟอร์ม — หน้าแม่เอาไปกันการปิดหน้าทิ้ง. */
   onDirtyChange?: (dirty: boolean) => void;
@@ -139,6 +154,7 @@ export function ReceiveStockPanel({
     supplier?: string;
     docNo?: string;
     reason?: string;
+    payment?: PurchasePayment;
     lines: ReceiveLineCall[];
   }) => Promise<ReceiveResult>;
   onDone: () => void;
@@ -147,6 +163,16 @@ export function ReceiveStockPanel({
   const [supplier, setSupplier] = useState('');
   const [docNo, setDocNo] = useState('');
   const [reason, setReason] = useState('ซื้อเพิ่ม');
+  /*
+    การจ่ายเงินของใบส่งของนี้ (ร้านขอ 4 ธ.ค. 2569, 0101).
+
+    ค่าตั้งต้นคือ "รอจ่าย" ไม่ใช่ "จ่ายแล้ว" — ของมาถึงก่อนเงินออกเป็นปกติใน
+    การค้าแบบมีเครดิต และค่าตั้งต้นที่บอกว่าจ่ายแล้วทั้งที่ยังไม่จ่าย จะทำให้
+    เจ้าหนี้หายไปเงียบ ๆ ทุกใบที่คนกดผ่าน
+  */
+  const [payStatus, setPayStatus] = useState<'จ่ายแล้ว' | 'รอจ่าย'>('รอจ่าย');
+  const [payDate, setPayDate] = useState(today);
+  const [paySource, setPaySource] = useState('');
   const [lines, setLines] = useState<ReceiveLine[]>([blankReceiveLine(defaults)]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -162,6 +188,21 @@ export function ReceiveStockPanel({
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...next } : l)));
 
   const ready = usableLines(lines);
+
+  /*
+    ยอดรวมของใบนี้ — จำนวน × ราคาต่อหน่วย ทุกบรรทัด.
+
+    นับจากบรรทัดที่ใช้ได้จริงเท่านั้น บรรทัดเปล่าที่เปิดค้างไว้ตอนกำลังพิมพ์
+    ไม่ควรทำให้ยอดกระพริบ
+  */
+  const isPurchase = reason === 'ซื้อเพิ่ม';
+  const total = purchaseTotal(
+    ready.map((l) => ({
+      category: l.category,
+      qty: Number(l.qty) || 0,
+      cost: Number(l.cost) || 0,
+    })),
+  );
 
   /*
     "ยังไม่ได้บันทึก" = มีอะไรที่พิมพ์ไปแล้วและจะหายถ้าปิดหน้านี้.
@@ -194,6 +235,8 @@ export function ReceiveStockPanel({
         docNo,
         reason,
         lines: ready.map(toLineInput),
+        // ของแถมและของที่โอนมาจากสาขาอื่น ไม่มีเงินออก จึงไม่สร้างค่าใช้จ่าย
+        payment: isPurchase ? { status: payStatus, date: payDate, source: paySource } : undefined,
       });
     } catch (e) {
       setBusy(false);
@@ -203,6 +246,16 @@ export function ReceiveStockPanel({
     setBusy(false);
     if (res && !res.ok) {
       setError(res.error ?? 'บันทึกไม่สำเร็จ');
+      return;
+    }
+    /*
+      ของเข้าแล้ว แต่ค่าใช้จ่ายไม่ได้ถูกบันทึก — ต้องบอก ไม่ใช่ปิดแผงเงียบ ๆ.
+
+      คนคีย์จะเดินจากไปโดยคิดว่าเสร็จแล้ว แล้วเจ้าหนี้ก้อนนั้นจะไม่มีอยู่จนถึง
+      วันที่ผู้ขายโทรมาทวง
+    */
+    if (res && res.ok && res.warning) {
+      setError(res.warning);
       return;
     }
     onDone();
@@ -276,6 +329,88 @@ export function ReceiveStockPanel({
           </select>
         </div>
       </div>
+
+      {/*
+        ยอดรวมและการจ่ายเงิน — เฉพาะตอนที่มาเป็น "ซื้อเพิ่ม" (ร้านขอ 4 ธ.ค. 2569).
+
+        ของแถมกับของที่โอนมาจากสาขาอื่นไม่มีเงินออก การถามว่าจ่ายเมื่อไหร่จึง
+        เป็นคำถามที่ไม่มีคำตอบ และคนจะกรอกมั่ว ๆ ให้ผ่านไป
+      */}
+      {isPurchase && (
+        <div
+          className="rounded-xl p-3 mb-3"
+          style={{ border: '1.5px solid var(--line)', background: 'var(--paper)' }}
+        >
+          <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
+            <span className="text-xs font-bold" style={labelStyle}>
+              การจ่ายเงินของใบส่งของนี้
+            </span>
+            <span className="text-sm">
+              <span className="text-xs mr-2" style={labelStyle}>
+                ยอดรวม {ready.length} รายการ
+              </span>
+              <b style={{ fontVariantNumeric: 'tabular-nums' }}>{fmt(total)}</b>
+            </span>
+          </div>
+
+          <div className="flex gap-2 mb-3 flex-wrap">
+            {(['รอจ่าย', 'จ่ายแล้ว'] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setPayStatus(st)}
+                aria-pressed={payStatus === st}
+                className={`text-xs px-3 py-1 rounded-full font-semibold ${payStatus === st ? 'pill-active' : 'pill-inactive'}`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={label} style={labelStyle}>
+                {payStatus === 'จ่ายแล้ว' ? 'วันที่จ่าย' : 'ครบกำหนดวันที่'}
+              </label>
+              <input
+                type="date"
+                aria-label={payStatus === 'จ่ายแล้ว' ? 'วันที่จ่าย' : 'ครบกำหนดวันที่'}
+                value={payDate}
+                onChange={(e) => setPayDate(e.target.value)}
+                className="field w-full text-sm px-3 py-2"
+              />
+            </div>
+            {payStatus === 'จ่ายแล้ว' && (
+              <div>
+                <label className={label} style={labelStyle}>
+                  แหล่งเงิน
+                </label>
+                <select
+                  aria-label="แหล่งเงินที่จ่าย"
+                  value={paySource}
+                  onChange={(e) => setPaySource(e.target.value)}
+                  className="field w-full text-sm px-3 py-2"
+                >
+                  <option value="">ยังไม่ระบุ</option>
+                  {paymentSources.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <p className="text-xs mt-2" style={{ color: 'var(--ink-faint)' }}>
+            {payStatus === 'จ่ายแล้ว'
+              ? 'จะไปขึ้นเป็นค่าใช้จ่ายที่จ่ายแล้วในหน้าค่าใช้จ่าย แยกตามชนิดสินค้า'
+              : 'จะไปขึ้นเป็นเจ้าหนี้ในหน้าค่าใช้จ่าย จนกว่าจะไปกดว่าจ่ายแล้ว'}{' '}
+            · ของที่ซื้อเข้าสต็อกไม่นับเป็นค่าใช้จ่ายในงบกำไรขาดทุน
+            มันเป็นสินค้าคงเหลือจนกว่าจะขายออกไป
+          </p>
+        </div>
+      )}
 
       <div className="flex flex-col gap-3">
         {lines.map((l, i) => (

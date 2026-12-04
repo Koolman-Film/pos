@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import { getSessionContext, type SessionContext } from '@/lib/auth/session';
+import { purchaseExpenseRows, type PurchasePayment } from '@/lib/domain/stockPurchaseExpense';
 import { createClient } from '@/lib/supabase/server';
 import type { Json } from '@/lib/types/database';
 
@@ -67,7 +68,8 @@ export type ReceiveLineInput =
     };
 
 export type ReceiveDeliveryResult =
-  | { ok: true; received: number }
+  /** `warning` = ของเข้าครบแล้ว แต่มีเรื่องที่คนคีย์ต้องไปทำต่อเอง (0101). */
+  | { ok: true; received: number; warning?: string }
   /** `received` = กี่บรรทัดที่เข้าไปแล้วก่อนจะพัง — ของที่เข้าไปแล้วไม่ถูกถอนคืน. */
   | { ok: false; received: number; error: string };
 
@@ -90,6 +92,12 @@ export async function receiveDeliveryAction(input: {
   docNo?: string;
   reason?: string;
   lines: ReceiveLineInput[];
+  /**
+   * ข้อมูลการจ่ายเงินของใบส่งของนี้ — มีเฉพาะตอนที่มาเป็น "ซื้อเพิ่ม" (0101).
+   *
+   * ว่าง = ไม่สร้างค่าใช้จ่าย ซึ่งถูกสำหรับของแถมและของที่โอนมาจากสาขาอื่น
+   */
+  payment?: PurchasePayment;
 }): Promise<ReceiveDeliveryResult> {
   const session = await requireCapability('stock.addProduct');
   const canSeePrices = session.hasDashboardWidget('seeStockPrices');
@@ -203,8 +211,88 @@ export async function receiveDeliveryAction(input: {
     }
   }
 
+  /*
+    ค่าใช้จ่ายถูกสร้างหลังของเข้าครบ ไม่ใช่ระหว่างทาง (0101).
+
+    ถ้าสร้างไปพร้อมกัน แล้วบรรทัดที่สามรับไม่ผ่าน จะเหลือค่าใช้จ่ายของของที่
+    เข้าจริงแค่สองบรรทัด โดยที่ยอดในใบส่งของบอกอีกอย่าง — เจ้าหนี้ผิดตั้งแต่
+    วินาทีแรกและไม่มีอะไรฟ้อง
+
+    ของเข้าแล้วแต่สร้างค่าใช้จ่ายไม่สำเร็จ เป็นความผิดพลาดคนละชนิด: ของอยู่บน
+    ชั้นจริง และคนคีย์ต้องรู้ว่ายังต้องไปคีย์ค่าใช้จ่ายเอง จึงบอกไปตรง ๆ แทนที่
+    จะย้อนการรับของทั้งใบ
+  */
+  const expenseError = await recordPurchaseExpense(supabase, session, input, lines);
+
   revalidatePath('/stock');
-  return { ok: true, received };
+  revalidatePath('/accounting');
+  return expenseError ? { ok: true, received, warning: expenseError } : { ok: true, received };
+}
+
+/**
+ * เขียนค่าใช้จ่ายของใบส่งของที่ซื้อเข้ามา — คืนข้อความเตือนเมื่อเขียนไม่ได้.
+ *
+ * ทำเฉพาะ "ซื้อเพิ่ม" และเฉพาะเมื่อมีข้อมูลการจ่ายเงินมาด้วย ของแถมกับของที่
+ * โอนมาจากสาขาอื่นไม่มีเงินออก จึงไม่ควรมีแถวในหน้าค่าใช้จ่าย
+ */
+async function recordPurchaseExpense(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  session: Awaited<ReturnType<typeof requireCapability>>,
+  input: { supplier?: string; docNo?: string; reason?: string; payment?: PurchasePayment },
+  lines: ReceiveLineInput[],
+): Promise<string | undefined> {
+  const payment = input.payment;
+  if (!payment || (input.reason ?? '') !== 'ซื้อเพิ่ม') return undefined;
+  if (!session.canDo('accounting.addExpense')) {
+    return 'รับของเข้าแล้ว แต่คุณไม่มีสิทธิ์บันทึกค่าใช้จ่าย — ให้คนที่มีสิทธิ์ไปคีย์ที่หน้าค่าใช้จ่าย';
+  }
+
+  // หมวดที่มีอยู่จริง — ชนิดสินค้าที่ยังไม่มีหมวดของตัวเอง จะตกมาที่หมวดกลาง
+  const { data: options } = await supabase
+    .from('option_lists')
+    .select('value')
+    .eq('list_key', 'expense_categories');
+  const available = (options ?? []).map((o) => String(o.value));
+
+  /*
+    ชนิดสินค้าของบรรทัด "สินค้าที่มีอยู่แล้ว" อยู่ในตาราง ไม่ได้อยู่ในฟอร์ม —
+    คนรับของเลือกจากรายการสินค้า ไม่ได้พิมพ์ชนิดใหม่
+  */
+  const existingIds = lines.flatMap((l) => (l.mode === 'existing' ? [l.existingId] : []));
+  const catOf = new Map<number, string>();
+  let shop = '';
+  if (existingIds.length) {
+    const { data: rows } = await supabase
+      .from('stock')
+      .select('id, category, shop_id')
+      .in('id', existingIds);
+    for (const r of rows ?? []) {
+      catOf.set(r.id, r.category ?? '');
+      if (!shop) shop = r.shop_id;
+    }
+  }
+  if (!shop) shop = lines.find((l) => l.mode === 'new')?.shop ?? '';
+  if (!shop) return undefined;
+
+  const rows = purchaseExpenseRows({
+    shop,
+    supplier: input.supplier ?? '',
+    docNo: input.docNo ?? '',
+    available,
+    payment,
+    lines: lines.map((l) => ({
+      category: l.mode === 'new' ? l.category : (catOf.get(l.existingId) ?? ''),
+      qty: Number(l.qty) || 0,
+      cost: Number(l.cost) || 0,
+    })),
+  });
+  if (rows.length === 0) return undefined;
+
+  const { error } = await supabase.from('expenses').insert(rows);
+  if (error) {
+    return `รับของเข้าแล้ว แต่บันทึกค่าใช้จ่ายไม่สำเร็จ (${error.message}) — ต้องไปคีย์เองที่หน้าค่าใช้จ่าย`;
+  }
+  return undefined;
 }
 
 export type BulkImportRow = {
