@@ -105,7 +105,9 @@ and deleted_at is null and not locked`). 5 more are locked.
 commits are on `main` under new hashes. fai should reset that branch to `main` (not
 merge `main` into it) before continuing.
 
-**Migration numbers:** prod is at 0100 (released 2026-12-03). **The next free number is 0101.**
+**Migration numbers:** prod is at 0100 (released 2026-12-03). 0101 and 0102 are
+written but unreleased on `claude/stock-purchase-payment`. **The next free number
+is 0103.**
 
 ## Owner actions pending (not code)
 

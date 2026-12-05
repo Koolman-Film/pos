@@ -280,8 +280,30 @@ export const PL_GROUPS = [
 /** กลุ่มที่ไม่ใช่ค่าใช้จ่าย — ของที่ซื้อเข้ามาเป็นสินค้าคงเหลือจนกว่าจะขาย (0097). */
 export const STOCK_PURCHASE_GROUP = 'ซื้อสินค้าเข้าสต็อก (ไม่ใช่ค่าใช้จ่าย)';
 
+/**
+ * กลุ่มที่ไม่ใช่ค่าใช้จ่าย — เงินที่จ่ายเพื่อสร้าง/ตกแต่งร้านและซื้อของที่ใช้
+ * ได้หลายปี (0102).
+ *
+ * เส้นแบ่งไม่ได้อยู่ที่จ่ายไปเท่าไหร่ แต่อยู่ที่ของนั้นให้ประโยชน์กี่ปี ตกแต่ง
+ * ร้านใหม่ 800,000 ถ้าลงเป็นค่าใช้จ่ายทั้งก้อน เดือนนั้นจะขาดทุนยับทั้งที่ธุรกิจ
+ * ปกติดี แล้วอีก 59 เดือนข้างหน้าจะกำไรเกินจริง สิ่งที่เข้างบคือ `ค่าเสื่อมราคา`
+ * รายเดือน ซึ่งร้านคีย์มือเองและอยู่ในกลุ่มค่าใช้จ่ายในการบริหารแล้ว
+ *
+ * ของที่แค่รักษาสภาพเดิม (ทาสีใหม่ ซ่อมรั่ว) ยังเป็นค่าใช้จ่ายเหมือนเดิม ที่
+ * `ซ่อมแซมอาคาร/สถานที่`
+ */
+export const FIXED_ASSET_GROUP = 'สินทรัพย์ถาวร (ไม่ใช่ค่าใช้จ่าย)';
+
+/**
+ * กลุ่มที่เงินออกจริงและเป็นเจ้าหนี้จริง แต่ไม่เข้างบกำไรขาดทุน.
+ *
+ * มีหมวดให้ลง แทนที่จะห้ามคีย์ เพราะถ้าไม่มีที่ลง คนจะไปลงหมวดที่ใกล้ที่สุด
+ * ซึ่งทำให้งบเดือนนั้นเพี้ยน หรือไม่ลงเลย ซึ่งทำให้เจ้าหนี้หายไปจากระบบ
+ */
+export const NON_PL_GROUPS: readonly string[] = [STOCK_PURCHASE_GROUP, FIXED_ASSET_GROUP];
+
 /** ทุกหมวดใหญ่ที่แอดมินเลือกให้กลุ่มค่าใช้จ่ายได้. */
-export const EXPENSE_GROUPS: readonly string[] = [...PL_GROUPS, STOCK_PURCHASE_GROUP];
+export const EXPENSE_GROUPS: readonly string[] = [...PL_GROUPS, ...NON_PL_GROUPS];
 
 export function isExpenseGroup(name: string): boolean {
   return EXPENSE_GROUPS.includes(name);
@@ -320,6 +342,8 @@ export type ExpenseSlice = {
   finance: number;
   /** ซื้อของเข้าสต็อก — ไม่ใช่ค่าใช้จ่าย แสดงแยกในกระแสเงินสด. */
   stockPurchases: number;
+  /** สร้าง/ตกแต่งร้าน และของที่ใช้ได้หลายปี — เข้างบทีละเดือนผ่านค่าเสื่อมราคา. */
+  fixedAssets: number;
   /** หมวดที่ยังไม่ได้จัดกลุ่ม — ไปรวมท้ายรายงาน ไม่ใช่หายไป. */
   ungrouped: number;
   /** เงินเดือนก้อนรวมที่ยังไม่ได้แยกช่าง/ออฟฟิศ — ใช้ขึ้นคำเตือน. */
@@ -351,7 +375,7 @@ export function expensesOfMonth(
     if (r.category === UNSPLIT_SALARY) unsplitSalary += Number(r.amount) || 0;
   }
 
-  const order = [...PL_GROUPS, STOCK_PURCHASE_GROUP, 'อื่น ๆ (ยังไม่จัดหมวด)'];
+  const order = [...PL_GROUPS, ...NON_PL_GROUPS, 'อื่น ๆ (ยังไม่จัดหมวด)'];
   const groups: ExpenseGroup[] = [];
   for (const name of order) {
     const lines = byGroup.get(name);
@@ -371,6 +395,7 @@ export function expensesOfMonth(
     operating: totalOf('ค่าใช้จ่ายในการขาย') + totalOf('ค่าใช้จ่ายในการบริหาร'),
     finance: totalOf('ต้นทุนทางการเงิน'),
     stockPurchases: totalOf(STOCK_PURCHASE_GROUP),
+    fixedAssets: totalOf(FIXED_ASSET_GROUP),
     ungrouped: totalOf('อื่น ๆ (ยังไม่จัดหมวด)'),
     unsplitSalary: round2(unsplitSalary),
   };

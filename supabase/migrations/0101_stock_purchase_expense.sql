@@ -56,9 +56,15 @@ create index if not exists expenses_stock_doc_no_idx
 -- ร้านเพิ่มชนิดสินค้าใหม่ได้ตลอด และหมวดค่าใช้จ่ายไม่ได้โตตามเอง การบังคับให้
 -- ตรงกันเป๊ะ แปลว่าการรับของจะล้มเพราะเรื่องที่คนรับของแก้ไม่ได้ — ตกลงมาที่
 -- หมวดกลางนี้แทน แล้วยอดยังเข้ากลุ่มที่ถูก
-insert into option_lists (list_key, value, shop_id, sort_order, group_name) values
-  ('expense_categories', 'ซื้อสินค้าเข้าสต็อก', null, 900, 'ซื้อสินค้าเข้าสต็อก (ไม่ใช่ค่าใช้จ่าย)')
-on conflict do nothing;
+-- `on conflict do nothing` ไม่ได้กันอะไรตรงนี้ — unique index อยู่บน
+-- (list_key, value, shop_id) และหมวดที่ใช้ทุกสาขาเก็บ shop_id เป็น null ซึ่ง
+-- index มาตรฐานถือว่าไม่เท่ากับ null ด้วยกันเอง รัน release ซ้ำจะได้หมวดซ้ำ
+insert into option_lists (list_key, value, shop_id, sort_order, group_name)
+select 'expense_categories', 'ซื้อสินค้าเข้าสต็อก', null, 900, 'ซื้อสินค้าเข้าสต็อก (ไม่ใช่ค่าใช้จ่าย)'
+ where not exists (
+   select 1 from option_lists o
+    where o.list_key = 'expense_categories' and o.value = 'ซื้อสินค้าเข้าสต็อก' and o.shop_id is null
+ );
 
 update option_lists
    set group_name = 'ซื้อสินค้าเข้าสต็อก (ไม่ใช่ค่าใช้จ่าย)', sort_order = 900

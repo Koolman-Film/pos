@@ -9,7 +9,7 @@ import { fmt } from '@/lib/domain/format';
 import {
   changePct,
   PL_GROUPS,
-  STOCK_PURCHASE_GROUP,
+  NON_PL_GROUPS,
   UNSPLIT_SALARY,
   type MonthSummary,
 } from '@/lib/domain/monthlyFinance';
@@ -299,8 +299,9 @@ export function MonthlyReportView({
       .sort((a, b) => b.amount - a.amount);
   })();
 
+  // กลุ่มที่เงินออกจริงแต่ไม่เข้างบ (ซื้อสต็อก, สินทรัพย์ถาวร) ไม่อยู่ในตารางนี้
   const opGroups = now.expenses.groups.filter(
-    (g) => g.name !== STOCK_PURCHASE_GROUP && g.name !== 'ต้นทุนขายและบริการ',
+    (g) => !NON_PL_GROUPS.includes(g.name) && g.name !== 'ต้นทุนขายและบริการ',
   );
   const prevTotalOf = (name: string) =>
     prev.expenses.groups.find((g) => g.name === name)?.total ?? 0;
@@ -634,6 +635,14 @@ export function MonthlyReportView({
             <b>ซื้อของเข้าสต็อกไม่อยู่ในตารางนี้</b> — มันคือเงินที่จ่ายออก ไม่ใช่ต้นทุนของที่ ขายไป
             เดือนนี้ซื้อเข้ามา {fmt(now.expenses.stockPurchases)} บาท ซึ่งจะกลายเป็นต้นทุน
             ตอนขายออกไป
+            {now.expenses.fixedAssets > 0 && (
+              <>
+                {' · '}
+                <b>สร้าง/ตกแต่งร้านและของที่ใช้ได้หลายปี ก็ไม่อยู่ในตารางนี้</b> เดือนนี้จ่ายไป{' '}
+                {fmt(now.expenses.fixedAssets)} บาท ซึ่งจะทยอยเข้างบเป็นค่าเสื่อมราคารายเดือน
+                ไม่ใช่ลงทั้งก้อนในเดือนที่จ่าย
+              </>
+            )}
           </Memo>
         </Section>
 
