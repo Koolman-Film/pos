@@ -20,11 +20,26 @@ import { itemNetPrice } from '@/lib/domain/tickets';
  *     That is asked of each LINE, not of the whole job (0068) — one car can
  *     have the branch's own film on it and another branch's wrap.
  *
- * A payment carries no ชนิดสินค้า, so the breakdown under the headline splits
- * each payment across what it paid for, in proportion to value: the ticket's
- * lines by ชนิดสินค้า, and a PO's goods by the ชนิดสินค้า the stock register
- * gives them. The split adds up to the payment to the satang, so the rows
- * still add up to the headline.
+ * A payment carries no ชนิดสินค้า, so the breakdown under the headline has to
+ * decide what the money bought. It ตัดเป็นรายการจริงทีละรายการ (ร้านขอ 4 ธ.ค.
+ * 2569): the document's lines are laid end to end in the order they appear on
+ * it, and each payment settles the next stretch of that run — the ticket's
+ * lines by ชนิดสินค้า, a PO's goods by the ชนิดสินค้า the stock register gives
+ * them. The split adds up to the payment to the satang, so the rows still add
+ * up to the headline.
+ *
+ * It used to share each payment out in proportion to value instead, which put
+ * a fraction of every ชนิดสินค้า on every deposit: a 20,000-baht job with a
+ * 100-baht spray on it reported สเปรย์ 4.18 — a figure that is not the price of
+ * anything, on a day nobody sold a spray. Settling line by line means a job
+ * paid in full reports exactly its own prices, and a job paid in part reports
+ * whole lines plus at most one that is half-settled.
+ *
+ * Which line is "next" is the order on the document. There is no fact of the
+ * matter — the customer handed over one amount for the whole car — so the
+ * report says so plainly rather than inventing a precision it does not have.
+ * Money beyond the document's own lines (an overpayment, or a refund past
+ * everything paid) lands in ไม่ระบุชนิด, where it can be seen and chased.
  *
  * ค่าประกันไม่ได้อยู่ในนั้น (0071). A policy has its own payment, received on
  * its own day into its own แหล่งเงิน — usually long after the job was paid for
@@ -39,6 +54,14 @@ import { itemNetPrice } from '@/lib/domain/tickets';
  */
 
 export const UNSPECIFIED_CATEGORY = 'ไม่ระบุชนิด';
+/**
+ * เงินที่เกินรายการในใบ — ไม่ใช่ชนิดสินค้า แต่เป็นคำถาม.
+ *
+ * ของจริงมีเสมอ: ลูกค้าจ่ายมา 6,400 แต่รายการในใบรวมได้ 6,000 กติกาเฉลี่ยแบบเดิม
+ * กลบส่วนเกินไปในฟิล์ม ซึ่งแปลว่าไม่มีใครรู้ว่ามีงานที่คีย์ไม่ครบอยู่ใบหนึ่ง —
+ * แยกออกมาเป็นบรรทัดของตัวเอง เพื่อให้เห็นและไปตามได้
+ */
+export const OVERPAID_CATEGORY = 'รับเกินยอดในใบ';
 export const INSURANCE_CATEGORY = 'ประกัน';
 
 export type SalesReceipt = {
@@ -54,46 +77,107 @@ export type SalesReceipt = {
   amount: number;
 };
 
+/** One priced line of a document, in the order it appears on it. */
 type Weighted = { category: string; held: boolean; weight: number };
+
+/** A payment, already reduced to the day its money arrived. */
+export type PaidOn = { on: string; amount: number };
+
+export type Share = { category: string; held: boolean; amount: number };
 
 const satang = (n: number) => Math.round(n * 100) / 100;
 const dayOf = (v: string | null | undefined) => (v ?? '').slice(0, 10);
 
+/** Whole satang, so the shares of a payment add back to it exactly. */
+const sat = (n: number) => Math.round(Number(n || 0) * 100);
+
 /**
- * `amount` shared out in proportion to `parts`; the last share takes the
- * rounding, so the shares always add back to `amount` to the satang.
+ * ตัดเงินที่รับมาเป็นรายการจริงทีละรายการ (ร้านขอ 4 ธ.ค. 2569).
  *
- * Parts merge on ชนิดสินค้า AND on whose money it is: ฟิล์มกรองแสง the branch
- * sold and ฟิล์มกรองแสง it is holding for another shop are two different sums
- * that must not be added together (0068).
+ * The document's priced lines are laid end to end — ฟิล์ม 6,000 occupies
+ * 0–6,000, เครื่องเสียง 4,000 occupies 6,000–10,000 — and the payments are
+ * applied in the order the money arrived, each one claiming the next stretch
+ * of that run. A 5,000 deposit buys the film and nothing else; the 5,000 that
+ * follows buys the sound system. Pay the lot at once and every line is
+ * reported at its own price.
+ *
+ * `payments` must be in the order the money came in, oldest first, and must be
+ * ALL of the document's payments — the allocator has no other way to know how
+ * much of the job a later payment still has left to buy.
+ *
+ * Lines never merge before the split: ฟิล์มกรองแสง the branch sold and
+ * ฟิล์มกรองแสง it is holding for another shop are two different sums that must
+ * not be added together (0068). They merge after, per payment, on ชนิดสินค้า
+ * AND on whose money it is.
+ *
+ * A refund (a negative payment) walks the cursor back the same way, so it
+ * unsells the lines that were settled last rather than a slice of everything.
  */
-export function splitByWeight(
-  amount: number,
+export function allocatePayments(
   parts: Weighted[],
-): { category: string; held: boolean; amount: number }[] {
-  const merged = new Map<string, { category: string; held: boolean; weight: number }>();
+  payments: PaidOn[],
+): { on: string; shares: Share[] }[] {
+  const spans: { from: number; to: number; category: string; held: boolean }[] = [];
+  let at = 0;
   for (const p of parts) {
-    if (!(p.weight > 0)) continue;
-    const category = p.category || UNSPECIFIED_CATEGORY;
-    const key = `${p.held ? 'held' : 'own'}|${category}`;
-    const at = merged.get(key);
-    if (at) at.weight += p.weight;
-    else merged.set(key, { category, held: p.held, weight: p.weight });
-  }
-  const entries = [...merged.values()];
-  const total = entries.reduce((n, e) => n + e.weight, 0);
-  if (!(total > 0)) {
-    return [{ category: UNSPECIFIED_CATEGORY, held: false, amount: satang(amount) }];
+    const w = sat(p.weight);
+    if (w <= 0) continue;
+    spans.push({
+      from: at,
+      to: at + w,
+      category: p.category || UNSPECIFIED_CATEGORY,
+      held: p.held,
+    });
+    at += w;
   }
 
-  let given = 0;
-  return entries.map((e, i) => {
-    const share =
-      i === entries.length - 1 ? satang(amount - given) : satang((amount * e.weight) / total);
-    given = satang(given + share);
-    return { category: e.category, held: e.held, amount: share };
-  });
+  const out: { on: string; shares: Share[] }[] = [];
+  let cursor = 0;
+  for (const pay of payments) {
+    const amount = sat(pay.amount);
+    if (!amount) continue;
+    const lo = Math.min(cursor, cursor + amount);
+    const hi = Math.max(cursor, cursor + amount);
+    const sign = amount < 0 ? -1 : 1;
+    cursor += amount;
+
+    const merged = new Map<string, Share>();
+    const add = (category: string, held: boolean, n: number) => {
+      const key = `${held ? 'held' : 'own'}|${category}`;
+      const found = merged.get(key);
+      if (found) found.amount += n;
+      else merged.set(key, { category, held, amount: n });
+    };
+    let covered = 0;
+    for (const s of spans) {
+      const overlap = Math.min(hi, s.to) - Math.max(lo, s.from);
+      if (overlap <= 0) continue;
+      covered += overlap;
+      add(s.category, s.held, sign * overlap);
+    }
+    /*
+      เงินที่เกินรายการในใบ — an overpayment, or a refund past everything that
+      was ever paid. It bought nothing on this document, so it gets a line of
+      its own rather than quietly inflating whichever ชนิดสินค้า happens to be
+      last. A document with no priced lines at all is a different question —
+      there the money bought something nobody keyed, not something too much.
+    */
+    const rest = hi - lo - covered;
+    if (rest > 0) add(spans.length ? OVERPAID_CATEGORY : UNSPECIFIED_CATEGORY, false, sign * rest);
+
+    out.push({
+      on: pay.on,
+      shares: [...merged.values()].map((s) => ({ ...s, amount: s.amount / 100 })),
+    });
+  }
+  return out;
 }
+
+/** Oldest money first — the order `allocatePayments` needs, and a stable sort. */
+const inOrderPaid = (rows: PaidOn[]) =>
+  [...rows]
+    .filter((p) => p.on && p.amount)
+    .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0));
 
 /** ค่าประกันที่รับเงินมาแล้วหนึ่งก้อน (0071). */
 export type PolicyReceipt = {
@@ -128,11 +212,11 @@ export function ticketReceipts(
       held: i.held ?? t.held,
       weight: itemNetPrice(i),
     }));
-    for (const p of t.payments) {
-      const on = dayOf(p.on);
-      const amount = Number(p.amount || 0);
-      if (!on || !amount) continue;
-      for (const share of splitByWeight(amount, weights)) {
+    const paid = inOrderPaid(
+      t.payments.map((p) => ({ on: dayOf(p.on), amount: Number(p.amount || 0) })),
+    );
+    for (const { on, shares } of allocatePayments(weights, paid)) {
+      for (const share of shares) {
         lines.push({ sourceId: t.id, shop: t.shop, on, channel: 'ปลีก', ...share });
       }
     }
@@ -184,12 +268,18 @@ export function orderReceipts(
       held: false,
       weight: Number(it.qty || 0) * Number(it.requestedPrice || 0),
     }));
-    for (const p of o.payments) {
-      if (!isReceived(p)) continue;
-      const on = dayOf(p.clearedAt || p.paidAt);
-      const amount = Number(p.amount || 0);
-      if (!on || !amount) continue;
-      for (const share of splitByWeight(amount, weights)) {
+    /*
+      เฉพาะเงินที่เข้าแล้ว — a cheque still clearing has bought nothing yet, so
+      it does not take a line and does not push the next payment further along
+      the run. It will when it clears, on the day it clears.
+    */
+    const paid = inOrderPaid(
+      o.payments
+        .filter(isReceived)
+        .map((p) => ({ on: dayOf(p.clearedAt || p.paidAt), amount: Number(p.amount || 0) })),
+    );
+    for (const { on, shares } of allocatePayments(weights, paid)) {
+      for (const share of shares) {
         lines.push({ sourceId: o.id, shop: o.shop, on, channel: 'ขายส่ง', ...share });
       }
     }

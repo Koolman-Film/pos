@@ -112,6 +112,13 @@ export default async function DashboardPage({
           // Soft-deleted tickets (migration 0013) are out of every figure on this
           // screen — revenue, job counts, the calendar and the bookings window.
           .is('deleted_at', null)
+          /*
+            ลำดับรายการในใบ และลำดับที่เงินเข้า คือสิ่งที่การตัดเงินใช้ตัดสิน
+            (cashSales.ts) — PostgREST ไม่รับประกันลำดับของตารางที่ฝังมา ถ้า
+            ไม่สั่ง ตัวเลขแยกชนิดสินค้าจะสลับกันเองได้ระหว่างการโหลดสองครั้ง
+          */
+          .order('id', { referencedTable: 'ticket_items' })
+          .order('id', { referencedTable: 'ticket_payments' })
           .order('drop_off_date', { ascending: false })
           .order('id')
           .range(from, to),
@@ -127,6 +134,8 @@ export default async function DashboardPage({
           // Deleted POs (migration 0040) are out of the wholesale figures here for
           // the same reason deleted tickets are out of the ticket ones above.
           .is('deleted_at', null)
+          .order('id', { referencedTable: 'order_items' })
+          .order('id', { referencedTable: 'order_payments' })
           .order('id')
           .range(from, to),
       'orders',
@@ -330,7 +339,14 @@ export default async function DashboardPage({
         discountType?: 'percent' | 'amount';
         discountValue?: number;
       }[] = [];
-      // น้ำหนักคือยอดสุทธิของก้อนนั้น จึงส่งเป็น soldPrice ที่ไม่มีส่วนลดซ้อน
+      /*
+        น้ำหนักคือยอดสุทธิของก้อนนั้น จึงส่งเป็น soldPrice ที่ไม่มีส่วนลดซ้อน.
+
+        บรรทัดที่แบ่งกับ Finnix ครึ่งทาง (keyed finnix_amount) ออกมาเป็นสองก้อน
+        เรียงกัน ของสาขาก่อน แล้วค่อยของ Finnix — ซึ่งแปลว่าถ้าจ่ายมัดจำมา
+        ส่วนของสาขาจะถูกตัดก่อน ชนิดสินค้าในรายงานไม่เปลี่ยน (เป็นชนิดเดียวกัน
+        ทั้งสองก้อน) แต่ เงินรอคืน Finnix จะขึ้นช้ากว่าเดิมในใบแบบนั้น
+      */
       if (forBranch > 0.005 || forFinnix <= 0.005) {
         parts.push({ category: i.category, held: false, soldPrice: forBranch });
       }

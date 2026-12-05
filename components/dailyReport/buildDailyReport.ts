@@ -15,8 +15,10 @@ import {
  *
  *   ① ยอดขายที่เก็บเงินได้ แยก ปลีก / ส่ง แล้วแยกชนิดสินค้า — the dashboard's
  *     receipts (components/dashboard/cashSales.ts): a payment counts on the day
- *     the money came in, split across what it paid for. เงินรอคืน Finnix is
- *     collected but not this branch's sales, so it is reported beside ①, not in it.
+ *     the money came in, ตัดเป็นรายการจริงทีละรายการ ตามลำดับในใบ so each
+ *     ชนิดสินค้า is reported at a price somebody actually charged, never a
+ *     fraction of one. เงินรอคืน Finnix is collected but not this branch's
+ *     sales, so it is reported beside ①, not in it.
  *   ② เงินรับเข้า แยกแหล่งเงิน and ③ ค่าใช้จ่าย แยกแหล่งเงิน — the movements
  *     โมดูลการเงิน counts, attached to an account by the same "first account in
  *     the branch that claims the label" rule as `buildMoneySources`. A label no

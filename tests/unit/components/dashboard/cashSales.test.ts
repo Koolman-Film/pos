@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 
 import {
+  allocatePayments,
   orderReceipts,
-  splitByWeight,
   sumReceipts,
   ticketReceipts,
   type ReceiptOrder,
@@ -51,26 +51,107 @@ describe('ticketReceipts', () => {
     expect(ticketReceipts([job()], [])).toEqual([]);
   });
 
-  it('splits a payment across the job’s categories by value', () => {
+  it('ตัดเงินที่รับมาเป็นรายการจริง ไล่ตามลำดับในใบ', () => {
+    // 5,000 ซื้อฟิล์มได้ 5,000 ไม่ใช่ซื้อฟิล์ม 3,000 กับเครื่องเสียง 2,000 —
+    // ลูกค้ายังไม่ได้จ่ายค่าเครื่องเสียงสักบาท
     const lines = ticketReceipts([job({ payments: [{ amount: 5000, on: '2026-09-10' }] })], []);
+    expect(lines.map((l) => [l.category, l.amount])).toEqual([['ฟิล์มกรองแสง', 5000]]);
+  });
+
+  it('จ่ายครบทั้งใบ ทุกชนิดสินค้าได้ราคาของตัวเองเป๊ะ', () => {
+    const lines = ticketReceipts([job({ payments: [{ amount: 10000, on: '2026-09-10' }] })], []);
     expect(lines.map((l) => [l.category, l.amount])).toEqual([
-      ['ฟิล์มกรองแสง', 3000],
-      ['เครื่องเสียง', 2000],
+      ['ฟิล์มกรองแสง', 6000],
+      ['เครื่องเสียง', 4000],
     ]);
   });
 
-  it('gives ประกัน its share of a payment on the ticket it was sold on', () => {
+  it('งวดถัดไปตัดรายการถัดไป ไม่ใช่เริ่มนับหนึ่งใหม่', () => {
+    // ถ้าแต่ละงวดตัดจากรายการแรกเสมอ ฟิล์มจะถูกรายงานว่าขายสองรอบ
+    const lines = ticketReceipts(
+      [
+        job({
+          payments: [
+            { amount: 6000, on: '2026-09-10' },
+            { amount: 4000, on: '2026-09-18' },
+          ],
+        }),
+      ],
+      [],
+    );
+    expect(lines.map((l) => [l.on, l.category, l.amount])).toEqual([
+      ['2026-09-10', 'ฟิล์มกรองแสง', 6000],
+      ['2026-09-18', 'เครื่องเสียง', 4000],
+    ]);
+  });
+
+  it('งวดที่คร่อมสองรายการ ตัดรายการแรกให้จบก่อน แล้วเหลือเศษรายการเดียว', () => {
+    const lines = ticketReceipts([job({ payments: [{ amount: 7500, on: '2026-09-10' }] })], []);
+    expect(lines.map((l) => [l.category, l.amount])).toEqual([
+      ['ฟิล์มกรองแสง', 6000],
+      ['เครื่องเสียง', 1500],
+    ]);
+  });
+
+  it('ลำดับการจ่ายคือลำดับที่เงินเข้า ไม่ใช่ลำดับแถวในฐานข้อมูล', () => {
+    const lines = ticketReceipts(
+      [
+        job({
+          payments: [
+            { amount: 4000, on: '2026-09-18' },
+            { amount: 6000, on: '2026-09-10' },
+          ],
+        }),
+      ],
+      [],
+    );
+    expect(lines.map((l) => [l.on, l.category, l.amount])).toEqual([
+      ['2026-09-10', 'ฟิล์มกรองแสง', 6000],
+      ['2026-09-18', 'เครื่องเสียง', 4000],
+    ]);
+  });
+
+  it('จ่ายเกินยอดในใบ ส่วนที่เกินไม่ไปพองรายการสุดท้าย', () => {
+    // เงินที่เกินไม่ได้ซื้ออะไรในใบนี้ ต้องเห็นได้ว่าเกิน ไม่ใช่ซ่อนไว้ในฟิล์ม
+    const lines = ticketReceipts([job({ payments: [{ amount: 12000, on: '2026-09-10' }] })], []);
+    expect(lines.map((l) => [l.category, l.amount])).toEqual([
+      ['ฟิล์มกรองแสง', 6000],
+      ['เครื่องเสียง', 4000],
+      ['รับเกินยอดในใบ', 2000],
+    ]);
+    expect(sumReceipts(lines)).toBe(12000);
+  });
+
+  it('คืนเงิน ถอยคืนรายการที่เพิ่งตัดไป ไม่ใช่เฉือนทุกรายการ', () => {
+    const lines = ticketReceipts(
+      [
+        job({
+          payments: [
+            { amount: 10000, on: '2026-09-10' },
+            { amount: -4000, on: '2026-09-12' },
+          ],
+        }),
+      ],
+      [],
+    );
+    expect(lines.filter((l) => l.on === '2026-09-12').map((l) => [l.category, l.amount])).toEqual([
+      ['เครื่องเสียง', -4000],
+    ]);
+    expect(sumReceipts(lines)).toBe(6000);
+  });
+
+  it('ค่าประกันเป็นใบเสร็จของตัวเอง ไม่ได้แบ่งมาจากเงินของใบงาน', () => {
     const lines = ticketReceipts(
       [
         job({
           items: [{ category: 'ฟิล์มกันรอย', soldPrice: 7500 }],
-          payments: [{ amount: 10000, on: '2026-09-10' }],
+          payments: [{ amount: 7500, on: '2026-09-10' }],
         }),
       ],
       [{ ticketId: 'JT-CM-00214', shop: 'cm', on: '2026-09-10', amount: 2500 }],
     );
     expect(lines.map((l) => [l.category, l.amount])).toEqual([
-      ['ฟิล์มกันรอย', 10000],
+      ['ฟิล์มกันรอย', 7500],
       ['ประกัน', 2500],
     ]);
   });
@@ -119,42 +200,103 @@ describe('orderReceipts', () => {
     expect(lines[0].on).toBe('2026-09-01');
   });
 
-  it('splits a PO payment by the stock category of the goods', () => {
+  it('ตัด PO เป็นรายการจริงตามชนิดสินค้าในทะเบียนสต็อก', () => {
     const lines = orderReceipts(
-      [po({ payments: [{ amount: 10000, status: 'รับเงินแล้ว', paidAt: '2026-09-05' }] })],
+      [po({ payments: [{ amount: 20000, status: 'รับเงินแล้ว', paidAt: '2026-09-05' }] })],
       categoryOf,
     );
     expect(lines.map((l) => [l.category, l.amount])).toEqual([
-      ['ฟิล์มกรองแสง', 7500],
-      ['เครื่องเสียง', 2500],
+      ['ฟิล์มกรองแสง', 15000],
+      ['เครื่องเสียง', 5000],
     ]);
     expect(lines.every((l) => l.channel === 'ขายส่ง')).toBe(true);
   });
+
+  it('เช็คที่ยังไม่เคลียร์ ไม่กินรายการและไม่ดันงวดถัดไป', () => {
+    // ถ้าเช็คที่ยังไม่เข้ามากินโควตาฟิล์มไว้ก่อน เงินสดที่เข้าจริงจะไปโผล่
+    // เป็นเครื่องเสียงที่ลูกค้ายังไม่ได้จ่าย
+    const lines = orderReceipts(
+      [
+        po({
+          payments: [
+            { amount: 15000, status: 'แจ้งชำระ', paidAt: '2026-09-01' },
+            { amount: 5000, status: 'รับเงินแล้ว', paidAt: '2026-09-05' },
+          ],
+        }),
+      ],
+      categoryOf,
+    );
+    expect(lines.map((l) => [l.category, l.amount])).toEqual([['ฟิล์มกรองแสง', 5000]]);
+  });
 });
 
-describe('splitByWeight', () => {
-  it('adds up to the payment to the satang', () => {
-    const shares = splitByWeight(100, [
-      { category: 'ก', held: false, weight: 1 },
-      { category: 'ข', held: false, weight: 1 },
-      { category: 'ค', held: false, weight: 1 },
-    ]);
+describe('allocatePayments', () => {
+  const parts = [
+    { category: 'ก', held: false, weight: 33.33 },
+    { category: 'ข', held: false, weight: 33.33 },
+    { category: 'ค', held: false, weight: 33.34 },
+  ];
+
+  it('ยอดที่ตัดได้ รวมกลับได้เท่ากับเงินที่รับมา ถึงสตางค์', () => {
+    const [{ shares }] = allocatePayments(parts, [{ on: '2026-09-10', amount: 100 }]);
     expect(shares.map((s) => s.amount)).toEqual([33.33, 33.33, 33.34]);
     expect(sumReceipts(shares)).toBe(100);
   });
 
-  it('keeps the branch’s money and the held money apart, even in one ชนิดสินค้า', () => {
-    // ฟิล์มกรองแสง the branch sold and ฟิล์มกรองแสง it is holding for another
-    // shop are two sums that must not merge into one (0068).
-    const shares = splitByWeight(1000, [
-      { category: 'ฟิล์มกรองแสง', held: false, weight: 600 },
-      { category: 'ฟิล์มกรองแสง', held: true, weight: 400 },
+  it('เศษสตางค์ของรายการไม่หล่นหาย เมื่อเงินมาไม่ครบ', () => {
+    const [{ shares }] = allocatePayments(parts, [{ on: '2026-09-10', amount: 50 }]);
+    expect(shares.map((s) => [s.category, s.amount])).toEqual([
+      ['ก', 33.33],
+      ['ข', 16.67],
     ]);
+    expect(sumReceipts(shares)).toBe(50);
+  });
+
+  it('เงินของสาขากับเงินที่รับแทน ไม่รวมกัน แม้เป็นชนิดสินค้าเดียวกัน', () => {
+    // ฟิล์มกรองแสง ที่สาขาขายเอง กับที่รับแทนสาขาอื่น เป็นคนละยอด (0068)
+    const [{ shares }] = allocatePayments(
+      [
+        { category: 'ฟิล์มกรองแสง', held: false, weight: 600 },
+        { category: 'ฟิล์มกรองแสง', held: true, weight: 400 },
+      ],
+      [{ on: '2026-09-10', amount: 1000 }],
+    );
     expect(shares).toEqual([
       { category: 'ฟิล์มกรองแสง', held: false, amount: 600 },
       { category: 'ฟิล์มกรองแสง', held: true, amount: 400 },
     ]);
-    expect(sumReceipts(shares)).toBe(1000);
+  });
+
+  it('ใบที่ไม่มีรายการที่มีราคาเลย เงินทั้งก้อนเป็นไม่ระบุชนิด', () => {
+    // ไม่รู้ว่าซื้ออะไร ต่างจากจ่ายเกิน ซึ่งรู้ว่าเกินจากอะไร
+    const [{ shares }] = allocatePayments([], [{ on: '2026-09-10', amount: 800 }]);
+    expect(shares).toEqual([{ category: 'ไม่ระบุชนิด', held: false, amount: 800 }]);
+  });
+
+  it('จ่ายเกินยอดในใบ แยกเป็นบรรทัดของตัวเอง ไม่ปนกับไม่ระบุชนิด', () => {
+    const [{ shares }] = allocatePayments(
+      [{ category: 'ฟิล์มกรองแสง', held: false, weight: 6000 }],
+      [{ on: '2026-09-10', amount: 6400 }],
+    );
+    expect(shares).toEqual([
+      { category: 'ฟิล์มกรองแสง', held: false, amount: 6000 },
+      { category: 'รับเกินยอดในใบ', held: false, amount: 400 },
+    ]);
+  });
+
+  it('รายการเดิมสองแถวในใบ รวมเป็นยอดเดียวหลังตัด', () => {
+    const [{ shares }] = allocatePayments(
+      [
+        { category: 'ฟิล์มกรองแสง', held: false, weight: 2000 },
+        { category: 'เครื่องเสียง', held: false, weight: 1000 },
+        { category: 'ฟิล์มกรองแสง', held: false, weight: 500 },
+      ],
+      [{ on: '2026-09-10', amount: 3500 }],
+    );
+    expect(shares).toEqual([
+      { category: 'ฟิล์มกรองแสง', held: false, amount: 2500 },
+      { category: 'เครื่องเสียง', held: false, amount: 1000 },
+    ]);
   });
 });
 
@@ -175,7 +317,7 @@ describe('ticketReceipts — ใบงานที่เงินไม่ได
     payments: [{ amount: 10000, on: '2026-09-25' }],
   });
 
-  it('แบ่งเงินที่รับมาตามสัดส่วนของรายการ ว่าส่วนไหนเป็นของสาขา', () => {
+  it('จ่ายครบทั้งใบ แยกออกได้ว่าส่วนไหนเป็นของสาขา ส่วนไหนรับแทน', () => {
     const lines = ticketReceipts([mixed], []);
     expect(lines).toEqual([
       {
@@ -202,14 +344,14 @@ describe('ticketReceipts — ใบงานที่เงินไม่ได
     expect(sumReceipts(lines)).toBe(10000);
   });
 
-  it('แบ่งตามสัดส่วนเดิม แม้ลูกค้าจ่ายมาบางส่วน', () => {
-    // A deposit buys a share of each line, not the whole of one of them.
+  it('มัดจำซื้อรายการแรกให้จบก่อน ไม่ใช่ซื้อทุกรายการอย่างละนิด', () => {
+    // 5,000 ตัดฟิล์มกรองแสงของสาขา (6,000) ได้ยังไม่หมด ยังไม่ถึงคิวงานที่รับแทน
     const lines = ticketReceipts(
       [job({ ...mixed, payments: [{ amount: 5000, on: '2026-09-25' }] })],
       [],
     );
-    expect(sumReceipts(lines.filter((l) => !l.held))).toBe(3000);
-    expect(sumReceipts(lines.filter((l) => l.held))).toBe(2000);
+    expect(sumReceipts(lines.filter((l) => !l.held))).toBe(5000);
+    expect(lines.filter((l) => l.held)).toEqual([]);
   });
 
   it('ประกันเป็นของสาขาที่ขาย แม้รายการอื่นในใบงานจะรับแทน', () => {
@@ -217,15 +359,14 @@ describe('ticketReceipts — ใบงานที่เงินไม่ได
       [
         job({
           items: [{ category: 'ฟิล์มกันรอย', soldPrice: 4000, held: true }],
-          payments: [{ amount: 5000, on: '2026-09-25' }],
+          payments: [{ amount: 4000, on: '2026-09-25' }],
         }),
       ],
       [{ ticketId: 'JT-CM-00214', shop: 'cm', on: '2026-09-25', amount: 1000 }],
     );
     expect(lines.find((l) => l.category === 'ประกัน')).toMatchObject({ held: false, amount: 1000 });
-    // The whole 5,000 paid on the ticket is the held work's; the premium is
-    // its own 1,000 on top (0071).
-    expect(sumReceipts(lines.filter((l) => l.held))).toBe(5000);
+    // ค่างานทั้ง 4,000 เป็นของสาขาที่รับแทน ส่วนค่าประกัน 1,000 เป็นอีกก้อน (0071)
+    expect(sumReceipts(lines.filter((l) => l.held))).toBe(4000);
   });
 
   it('ใบงานที่ไม่ได้บอกทีละรายการ ยังใช้คำตอบของทั้งใบเหมือนเดิม', () => {

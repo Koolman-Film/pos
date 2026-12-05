@@ -27,9 +27,12 @@ import { loadMoneyData } from '../money/data';
  * The day and branch live in the URL (`?d=YYYY-MM-DD&shop=`) so a day's report
  * can be sent as a link and printed again later.
  *
- * ① reads only the payments made on the day and the day before, then runs them
- * through the dashboard's own split; ②–④ go through `loadMoneyData`, the loader
- * /money uses, because a balance needs every movement since the account opened.
+ * ① finds the ใบงาน/PO paid on the day and the day before, then runs each one
+ * whole through the dashboard's own split — whole because the split ตัดเงินเป็น
+ * รายการจริงทีละรายการ, so what today's money buys depends on what earlier money
+ * already bought. Receipts outside the two days fall out on date. ②–④ go through
+ * `loadMoneyData`, the loader /money uses, because a balance needs every
+ * movement since the account opened.
  */
 
 type ItemRow = {
@@ -53,7 +56,19 @@ type TicketPayRow = {
   ticket_id: string;
   amount: number | string | null;
   paid_at: string | null;
-  tickets: { shop_id: string; revenue_kind: string | null; ticket_items: ItemRow[] | null } | null;
+  tickets: {
+    shop_id: string;
+    revenue_kind: string | null;
+    ticket_items: ItemRow[] | null;
+    /*
+      ทุกการจ่ายของใบงานนั้น ไม่ใช่แค่สองวันนี้ (0101 · ตัดเป็นรายการจริง).
+
+      เงินที่รับวันนี้ตัดรายการ "ถัดไป" ของใบงาน ซึ่งตอบไม่ได้ถ้าไม่รู้ว่า
+      ก่อนหน้านี้จ่ายมาแล้วเท่าไหร่ — อ่านเฉพาะสองวันจะทำให้มัดจำของเมื่อวาน
+      กับงวดของวันนี้ไปตัดรายการแรกซ้ำกันทั้งคู่
+    */
+    ticket_payments: { amount: number | string | null; paid_at: string | null }[] | null;
+  } | null;
 };
 
 type OrderPayRow = {
@@ -66,6 +81,15 @@ type OrderPayRow = {
     shop_id: string;
     order_items:
       | { name: string; qty: number | string | null; requested_price: number | string | null }[]
+      | null;
+    /** ทุกการจ่ายของ PO นั้น — เหตุผลเดียวกับ `TicketPayRow`. */
+    order_payments:
+      | {
+          amount: number | string | null;
+          status: string | null;
+          paid_at: string | null;
+          cleared_at: string | null;
+        }[]
       | null;
   } | null;
 };
@@ -129,10 +153,17 @@ export async function loadDailyReport(
         supabase
           .from('ticket_payments')
           .select(
-            'id, ticket_id, amount, paid_at, tickets!inner(shop_id, revenue_kind, ticket_items(category, sold_price, discount_type, discount_value, revenue_kind))',
+            'id, ticket_id, amount, paid_at, tickets!inner(shop_id, revenue_kind, ticket_items(category, sold_price, discount_type, discount_value, revenue_kind), ticket_payments(amount, paid_at))',
           )
           .is('tickets.deleted_at', null)
           .in('paid_at', [yesterday, day])
+          /*
+            ลำดับรายการในใบ และลำดับที่เงินเข้า คือสิ่งที่การตัดเงินใช้ตัดสิน
+            (cashSales.ts) — PostgREST ไม่รับประกันลำดับของตารางที่ฝังมา ถ้า
+            ไม่สั่ง ตัวเลขแยกชนิดสินค้าจะสลับกันเองได้ระหว่างการโหลดสองครั้ง
+          */
+          .order('id', { referencedTable: 'tickets.ticket_items' })
+          .order('id', { referencedTable: 'tickets.ticket_payments' })
           .order('id')
           .range(from, to) as unknown as Page<TicketPayRow>,
       'ticket_payments',
@@ -142,11 +173,13 @@ export async function loadDailyReport(
         supabase
           .from('order_payments')
           .select(
-            'id, order_id, amount, status, paid_at, cleared_at, orders!inner(shop_id, order_items(name, qty, requested_price))',
+            'id, order_id, amount, status, paid_at, cleared_at, orders!inner(shop_id, order_items(name, qty, requested_price), order_payments(amount, status, paid_at, cleared_at))',
           )
           .is('orders.deleted_at', null)
           // วันที่เงินเข้าจริง: cleared_at, or paid_at on rows from before 0048.
           .or(`cleared_at.in.${dayList},and(cleared_at.is.null,paid_at.in.${dayList})`)
+          .order('id', { referencedTable: 'orders.order_items' })
+          .order('id', { referencedTable: 'orders.order_payments' })
           .order('id')
           .range(from, to) as unknown as Page<OrderPayRow>,
       'order_payments',
@@ -208,8 +241,8 @@ export async function loadDailyReport(
   // ---- ① the payments, grouped back into their ticket / PO ------------------
   const tickets = new Map<string, Parameters<typeof ticketReceipts>[0][number]>();
   for (const p of ticketPays) {
-    if (!p.tickets) continue;
-    const t = tickets.get(p.ticket_id) ?? {
+    if (!p.tickets || tickets.has(p.ticket_id)) continue;
+    tickets.set(p.ticket_id, {
       id: p.ticket_id,
       shop: p.tickets.shop_id,
       // รับแทน = collected here for another Finnix shop's job (0031).
@@ -222,16 +255,22 @@ export async function loadDailyReport(
         discountType: (i.discount_type ?? undefined) as 'percent' | 'amount' | undefined,
         discountValue: i.discount_value == null ? undefined : num(i.discount_value),
       })),
-      payments: [],
-    };
-    t.payments.push({ amount: num(p.amount), on: (p.paid_at ?? '').slice(0, 10) });
-    tickets.set(p.ticket_id, t);
+      /*
+        ทุกการจ่ายของใบงาน ไม่ใช่แค่แถวที่คิวรีนี้กรองมา — `ticketReceipts`
+        ตัดเงินเป็นรายการจริงไล่ไปทีละรายการ จึงต้องเห็นประวัติทั้งหมด แถวที่
+        อยู่นอกสองวันนี้จะถูกกรองทิ้งทีหลังด้วยวันที่อยู่แล้ว
+      */
+      payments: (p.tickets.ticket_payments ?? []).map((x) => ({
+        amount: num(x.amount),
+        on: (x.paid_at ?? '').slice(0, 10),
+      })),
+    });
   }
 
   const orders = new Map<string, Parameters<typeof orderReceipts>[0][number]>();
   for (const p of orderPays) {
-    if (!p.orders) continue;
-    const o = orders.get(p.order_id) ?? {
+    if (!p.orders || orders.has(p.order_id)) continue;
+    orders.set(p.order_id, {
       id: p.order_id,
       shop: p.orders.shop_id,
       items: (p.orders.order_items ?? []).map((i) => ({
@@ -239,15 +278,14 @@ export async function loadDailyReport(
         qty: num(i.qty),
         requestedPrice: num(i.requested_price),
       })),
-      payments: [],
-    };
-    o.payments.push({
-      amount: num(p.amount),
-      status: p.status ?? '',
-      paidAt: p.paid_at,
-      clearedAt: p.cleared_at,
+      /** ทุกงวดของ PO — เหตุผลเดียวกับใบงานข้างบน. */
+      payments: (p.orders.order_payments ?? []).map((x) => ({
+        amount: num(x.amount),
+        status: x.status ?? '',
+        paidAt: x.paid_at,
+        clearedAt: x.cleared_at,
+      })),
     });
-    orders.set(p.order_id, o);
   }
 
   const productNames = [
