@@ -751,3 +751,46 @@ describe('AccountingModule — รายงานค่าใช้จ่าย�
     );
   });
 });
+
+/**
+ * หมวดที่ยังไม่ได้จัดหมวดใหญ่ ต้องบอกตรงที่คนกำลังเลือก (ร้านแจ้ง 5 ธ.ค. 2569).
+ *
+ * หมวดที่แอดมินเพิ่มเองจากช่องนี้เกิดมาโดยไม่มีหมวดใหญ่เสมอ และเดิมมันขึ้นเป็น
+ * ช่องว่าง ๆ ข้างชื่อ — แยกจากหมวดที่จัดกลุ่มแล้วไม่ออก เงินก้อนนั้นจะไม่ถูกหัก
+ * ออกจากกำไรในรายงานรายเดือน แล้วไปรู้ตอนปิดเดือน ซึ่งสายไปแล้ว
+ */
+describe('AccountingModule — หมวดที่ยังไม่ได้จัดหมวดใหญ่', () => {
+  const props = {
+    expenses: [],
+    pettyCash: [],
+    canDo: () => true,
+    canAddExpense: true,
+    accessibleShops: SHOPS,
+    expenseCategories: ['ค่าเช่า', 'รับรอง'],
+    expenseCategoryGroups: { ค่าเช่า: 'ค่าใช้จ่ายในการบริหาร' },
+  };
+
+  it('ขึ้นคำเตือนใต้ช่อง เมื่อหมวดที่เลือกยังไม่มีหมวดใหญ่', async () => {
+    const user = userEvent.setup();
+    render(<AccountingModule {...props} />);
+    await user.click(screen.getByText('เพิ่มรายการ'));
+
+    const picker = screen.getAllByPlaceholderText('เลือกกลุ่มค่าใช้จ่าย...')[0];
+    await user.click(picker);
+    await user.click(screen.getByText('รับรอง'));
+
+    expect(screen.getByText(/ยังไม่ได้จัดหมวดใหญ่/)).toBeInTheDocument();
+  });
+
+  it('ไม่ขึ้นคำเตือน เมื่อหมวดนั้นจัดหมวดใหญ่ไว้แล้ว', async () => {
+    const user = userEvent.setup();
+    render(<AccountingModule {...props} />);
+    await user.click(screen.getByText('เพิ่มรายการ'));
+
+    const picker = screen.getAllByPlaceholderText('เลือกกลุ่มค่าใช้จ่าย...')[0];
+    await user.click(picker);
+    await user.click(screen.getByText('ค่าเช่า'));
+
+    expect(screen.queryByText(/ยังไม่ได้จัดหมวดใหญ่/)).not.toBeInTheDocument();
+  });
+});

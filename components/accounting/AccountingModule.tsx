@@ -262,6 +262,31 @@ export function AccountingModule({
   // pickers used to hand ManagedDropdown a bare setState, so "+ เพิ่มตัวเลือกใหม่"
   // added an entry that survived exactly until the page reloaded.
   const [expenseCategories, setExpenseCategoriesState] = useState<string[]>(expenseCategoriesProp);
+  /*
+    หมวดที่ยังไม่ได้จัดกลุ่ม ต้องบอกตรงที่คนกำลังเลือก (ร้านแจ้ง 5 ธ.ค. 2569).
+
+    หมวดที่แอดมินเพิ่มเองจากช่องนี้เกิดมาโดยไม่มีหมวดใหญ่เสมอ และเดิมมันขึ้นเป็น
+    ช่องว่าง ๆ ข้างชื่อ — แยกจากหมวดที่จัดกลุ่มแล้วไม่ออก คนคีย์จึงเลือกไปโดยไม่
+    รู้ว่าเงินก้อนนั้นจะไม่ถูกหักออกจากกำไรในรายงานรายเดือน แล้วไปรู้ตอนปิดเดือน
+    ซึ่งสายไปแล้ว
+
+    หน้า "ตั้งหมวดใหญ่" นับและไฮไลต์หมวดพวกนี้อยู่แล้ว แต่คนคีย์ค่าใช้จ่ายไม่ได้
+    เปิดหน้านั้น — คำเตือนต้องอยู่ตรงที่มือกำลังทำงาน
+  */
+  const UNGROUPED_NOTE = 'ยังไม่ได้จัดหมวดใหญ่ · ไม่ถูกหักจากกำไร';
+  const categoryNotes: Record<string, string> = Object.fromEntries(
+    expenseCategories.map((c) => [c, expenseCategoryGroups[c] || UNGROUPED_NOTE]),
+  );
+  /** คำเตือนใต้ช่อง เมื่อหมวดที่เลือกไว้แล้วยังไม่มีหมวดใหญ่ — ในลิสต์อย่างเดียวไม่พอ
+      เพราะพอเลือกเสร็จ ลิสต์ก็ปิดไป และช่องก็แสดงแค่ชื่อหมวด */
+  const ungroupedWarning = (category: string) =>
+    category && !expenseCategoryGroups[category] ? (
+      <p className="text-xs mt-1" style={{ color: '#B23A48' }}>
+        <i className="fa-solid fa-circle-exclamation mr-1" />
+        หมวดนี้ยังไม่ได้จัดหมวดใหญ่ — ยอดจะไม่ถูกหักจากกำไรในรายงานรายเดือน ให้แอดมินกด
+        “ตั้งหมวดใหญ่” ด้านบน
+      </p>
+    ) : null;
   function setExpenseCategories(next: string[]) {
     setExpenseCategoriesState(next);
     void updateOptionListAction?.('expense_categories', next);
@@ -895,7 +920,7 @@ export function AccountingModule({
                 ...expenseCategories.map((c) => ({
                   value: c,
                   label: c,
-                  note: expenseCategoryGroups[c],
+                  note: categoryNotes[c],
                 })),
               ]}
               label="กรองตามกลุ่มค่าใช้จ่าย"
@@ -1461,9 +1486,10 @@ export function AccountingModule({
                         onChange={(v) => updateExLine(idx, 'category', v)}
                         options={expenseCategories}
                         setOptions={setExpenseCategories}
-                        notes={expenseCategoryGroups}
+                        notes={categoryNotes}
                         placeholder="เลือกกลุ่มค่าใช้จ่าย..."
                       />
+                      {ungroupedWarning(l.category)}
                       {/*
                         ข้อเสนอ ไม่ใช่การเลือกให้ (ร้านขอ 1 ธ.ค. 2569).
 
@@ -1728,9 +1754,10 @@ export function AccountingModule({
                         onChange={(v) => setEditExForm({ ...editExForm, category: v })}
                         options={expenseCategories}
                         setOptions={setExpenseCategories}
-                        notes={expenseCategoryGroups}
+                        notes={categoryNotes}
                         placeholder="เลือกกลุ่มค่าใช้จ่าย..."
                       />
+                      {ungroupedWarning(editExForm.category)}
                     </div>
                     <div>
                       <label className="text-xs" style={{ color: 'var(--ink-soft)' }}>
