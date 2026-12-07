@@ -65,8 +65,10 @@ describe('serializeTicket — actual quantities', () => {
   });
 
   it('coerces the string an <input type=number> produces into a number', () => {
+    // ชื่อสินค้าในแมพต้องเป็นสินค้าที่อยู่บนบรรทัดจริง ๆ ไม่งั้นถูกตัดทิ้งตาม
+    // กติกาคีย์ค้าง (ดู describe ท้ายไฟล์) — ฟอร์มก็คีย์ช่องกรอกด้วยชื่อนี้
     const t = baseTicket({
-      items: [itemWith({ actualQtyMap: { A: '3' } })],
+      items: [itemWith({ sold: 'A', actualQtyMap: { A: '3' } })],
     } as unknown as Partial<Ticket>);
     expect(firstItem(t).actualQty).toEqual({ A: 3 });
   });
@@ -80,14 +82,31 @@ describe('serializeTicket — actual quantities', () => {
     // A half-filled row yields '' — Number('') is 0, but an explicit non-numeric
     // string is NaN, and jsonb would happily store null for it.
     const t = baseTicket({
-      items: [itemWith({ actualQtyMap: { A: '', B: 'abc', C: 4 } })],
+      items: [
+        itemWith({
+          positions: [
+            { position: 'A', product: 'A', price: 0 },
+            { position: 'B', product: 'B', price: 0 },
+            { position: 'C', product: 'C', price: 0 },
+          ],
+          actualQtyMap: { A: '', B: 'abc', C: 4 },
+        }),
+      ],
     } as unknown as Partial<Ticket>);
     expect(firstItem(t).actualQty).toEqual({ C: 4 });
   });
 
   it('drops zero quantities, which are equivalent to nothing recorded', () => {
     const t = baseTicket({
-      items: [itemWith({ actualQtyMap: { A: 0, B: 1 } })],
+      items: [
+        itemWith({
+          positions: [
+            { position: 'A', product: 'A', price: 0 },
+            { position: 'B', product: 'B', price: 0 },
+          ],
+          actualQtyMap: { A: 0, B: 1 },
+        }),
+      ],
     } as unknown as Partial<Ticket>);
     expect(firstItem(t).actualQty).toEqual({ B: 1 });
   });
@@ -95,8 +114,8 @@ describe('serializeTicket — actual quantities', () => {
   it('keeps each item’s map separate', () => {
     const t = baseTicket({
       items: [
-        itemWith({ actualQtyMap: { A: 1 } }),
-        itemWith({ category: 'เครื่องเสียง', actualQtyMap: { B: 2 } }),
+        itemWith({ sold: 'A', actualQtyMap: { A: 1 } }),
+        itemWith({ category: 'เครื่องเสียง', sold: 'B', actualQtyMap: { B: 2 } }),
       ],
     } as unknown as Partial<Ticket>);
     const payload = serializeTicket(t, false);
@@ -295,5 +314,70 @@ describe('serializeTicket — รายได้ / รับแทน', () => {
   it('refuses anything that is not one of the two', () => {
     const t = baseTicket({ revenueKind: 'อย่างอื่น' } as unknown as Partial<Ticket>);
     expect(serializeTicket(t, false).revenueKind).toBe('รายได้');
+  });
+});
+
+/**
+ * จำนวนที่ใช้จริงของสินค้าที่ไม่อยู่บนบรรทัดแล้ว ต้องไม่ถูกส่งไป
+ * (ร้านแจ้งจากระบบจริง 7 ธ.ค. 2569).
+ *
+ * อาการ: ใบงานที่ตัดสต็อกไปแล้ว พอแก้เป็นสินค้าตัวอื่น ระบบตัดตัวใหม่ แต่ไม่คืน
+ * ตัวเก่า ของเลยหายไปจากระบบทั้งที่ยังอยู่บนชั้น และตัวใหม่ติดลบ
+ *
+ * สาเหตุ: `actualQtyMap` คีย์ด้วย "ชื่อสินค้า" และไม่มีใครลบคีย์เก่าทิ้งเมื่อ
+ * เปลี่ยนสินค้า ฟอร์มแสดงเฉพาะแถวของสินค้าปัจจุบัน คีย์เก่าจึงมองไม่เห็นแต่ยัง
+ * ถูกส่งไปด้วย ฝั่งเซิร์ฟเวอร์เทียบ "ของเดิมที่เก็บไว้" กับ "ของที่ส่งมา" แล้ว
+ * เห็นว่าตัวเก่าเท่าเดิม จึงไม่มีอะไรให้คืน
+ *
+ * ตัดคีย์ที่นี่ที่เดียว เพราะเป็นจุดที่ประกอบ payload — ครอบทุกทางที่ทำให้
+ * สินค้าหลุดจากบรรทัด ทั้งเปลี่ยนสินค้า ลบตำแหน่ง และเปลี่ยนเป็นงานบริการ
+ */
+describe('serializeTicket — คีย์จำนวนที่ใช้จริงที่ค้างอยู่', () => {
+  const qtyOf = (over: Record<string, unknown>) =>
+    firstItem(baseTicket({ items: [itemWith(over)] as never }));
+
+  it('เปลี่ยนสินค้าแล้ว คีย์ของสินค้าเก่าไม่ถูกส่งไป', () => {
+    const it = qtyOf({
+      category: 'เครื่องเสียง',
+      sold: 'Alpha Finnix จอแอนดรอยด์ TQ8 ขนาด 9"',
+      actualQtyMap: {
+        'จอแอนดรอยด์ Sirocco S10 ขนาด 9"': 1,
+        'Alpha Finnix จอแอนดรอยด์ TQ8 ขนาด 9"': 1,
+      },
+    });
+    expect(it.actualQty).toEqual({ 'Alpha Finnix จอแอนดรอยด์ TQ8 ขนาด 9"': 1 });
+  });
+
+  it('ฟิล์มที่ถอดตำแหน่งออก คีย์ของสินค้าในตำแหน่งนั้นไม่ถูกส่งไป', () => {
+    // แถวฟิล์มนับสินค้าจาก positions ส่วน sold เป็นบรรทัดสรุป ไม่ใช่สินค้า
+    const it = qtyOf({
+      sold: 'เต็มคัน: บานหน้า',
+      positions: [{ position: 'บานหน้า', product: 'ฟิล์ม A', price: 9000 }],
+      actualQtyMap: { 'ฟิล์ม A': 2, 'ฟิล์ม B': 3 },
+    });
+    expect(it.actualQty).toEqual({ 'ฟิล์ม A': 2 });
+  });
+
+  it('เปลี่ยนเป็นงานบริการ ไม่มีของให้ตัด คีย์จึงหายทั้งหมด', () => {
+    const it = qtyOf({
+      category: 'งานบริการ',
+      sold: 'ลอกฟิล์ม',
+      actualQtyMap: { 'ฟิล์ม A': 2 },
+    });
+    expect(it.actualQty).toEqual({});
+  });
+
+  it('งานแก้ก็ตัดคีย์แบบเดียวกัน — มันอธิบายยอดที่ตัดไป จึงต้องพูดถึงสินค้าเดียวกัน', () => {
+    const it = qtyOf({
+      sold: 'ฟิล์ม B',
+      actualQtyMap: { 'ฟิล์ม B': 2 },
+      reworkQtyMap: { 'ฟิล์ม A': 1, 'ฟิล์ม B': 1 },
+    });
+    expect(it.reworkQty).toEqual({ 'ฟิล์ม B': 1 });
+  });
+
+  it('สินค้าที่ยังอยู่บนบรรทัด ไม่ถูกแตะ', () => {
+    const it = qtyOf({ sold: 'ฟิล์ม B', actualQtyMap: { 'ฟิล์ม B': 2 } });
+    expect(it.actualQty).toEqual({ 'ฟิล์ม B': 2 });
   });
 });

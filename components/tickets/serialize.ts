@@ -2,6 +2,7 @@ import { dateInputValue } from '@/lib/domain/now';
 import { newPaymentUid } from '@/lib/domain/paymentUid';
 
 import { branchShare, finnixShare, itemTotal, type ItemShare } from '@/lib/domain/finnixShare';
+import { qtyProducts } from '@/lib/domain/techQty';
 
 import type { Ticket, TicketSavePayload } from './types';
 
@@ -14,6 +15,43 @@ import type { Ticket, TicketSavePayload } from './types';
  * backwards. Same defect the accounting dates had.
  */
 const toISODate = (d: string) => (d ? dateInputValue(new Date(d + 'T00:00:00')) : '');
+
+/**
+ * จำนวนต่อสินค้า เฉพาะสินค้าที่ยังอยู่บนบรรทัดนี้ (ร้านแจ้งจากระบบจริง 7 ธ.ค. 2569).
+ *
+ * THE BUG. `actualQtyMap` คีย์ด้วยชื่อสินค้า และไม่มีใครลบคีย์เก่าทิ้งตอน
+ * เปลี่ยนสินค้าบนบรรทัด ฟอร์มวาดช่องกรอกจากสินค้าปัจจุบันเท่านั้น คีย์เก่าจึง
+ * มองไม่เห็นบนจอ แต่ยังถูกส่งขึ้นไปทุกครั้งที่บันทึก
+ *
+ * ผลคือใบงานที่ตัดสต็อกไปแล้ว พอแก้เป็นสินค้าตัวอื่น `syncTicketStock` เทียบ
+ * ของเดิมที่เก็บไว้กับของที่ส่งมา แล้วเห็นว่าตัวเก่า "เท่าเดิม" จึงไม่คืนอะไร
+ * ส่วนตัวใหม่ถูกตัดตามปกติ — ของหายจากระบบทั้งที่ยังอยู่บนชั้น และตัวใหม่ติดลบ
+ *
+ * WHY HERE. จุดนี้คือที่ที่ร่างกลายเป็น payload ทางเดียวที่ของจะหลุดจากบรรทัด
+ * มีหลายทาง (เปลี่ยนสินค้า ถอดตำแหน่ง เปลี่ยนเป็นงานบริการ) การตัดที่ปลายทาง
+ * ที่เดียวจึงครอบได้ทุกทาง และใช้ `qtyProducts` ตัวเดียวกับที่ฟอร์มใช้วาดช่อง
+ * — แถวที่ส่งไป กับแถวที่คนกรอก จึงเป็นแถวเดียวกันโดยโครงสร้าง
+ *
+ * SELF-HEALING. ใบที่คีย์ค้างอยู่แล้วในฐานข้อมูล จะคืนของให้เองตอนบันทึกครั้ง
+ * ต่อไป เพราะของเดิมยังมีคีย์นั้น แต่ของที่ส่งไปไม่มีแล้ว — ผลต่างจึงเป็นบวก
+ */
+function qtyForProductsOnLine(
+  map: Record<string, number | string> | undefined,
+  item: { category?: string; sold?: string; positions?: { product?: string }[] },
+): Record<string, number> {
+  const onLine = new Set(
+    qtyProducts({
+      category: item.category ?? '',
+      sold: item.sold ?? '',
+      positions: item.positions,
+    }),
+  );
+  return Object.fromEntries(
+    Object.entries(map ?? {})
+      .map(([name, qty]) => [name, Number(qty)] as const)
+      .filter(([name, qty]) => onLine.has(name) && Number.isFinite(qty) && qty !== 0),
+  );
+}
 
 /**
  * Flatten the client ticket into the plain-JSON payload the create/update
@@ -138,16 +176,8 @@ export function serializeTicket(t: Ticket, isNew: boolean): TicketSavePayload {
       */
       receivedAt: toISODate(i.receivedAt || ''),
       deliveredAt: toISODate(i.deliveredAt || ''),
-      actualQty: Object.fromEntries(
-        Object.entries(i.actualQtyMap ?? {})
-          .map(([name, qty]) => [name, Number(qty)] as const)
-          .filter(([name, qty]) => name && Number.isFinite(qty) && qty !== 0),
-      ),
-      reworkQty: Object.fromEntries(
-        Object.entries(i.reworkQtyMap ?? {})
-          .map(([name, qty]) => [name, Number(qty)] as const)
-          .filter(([name, qty]) => name && Number.isFinite(qty) && qty !== 0),
-      ),
+      actualQty: qtyForProductsOnLine(i.actualQtyMap, i),
+      reworkQty: qtyForProductsOnLine(i.reworkQtyMap, i),
     })),
     payments: t.payments.map((p) => ({
       type: p.type,
