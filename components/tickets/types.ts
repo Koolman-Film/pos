@@ -411,6 +411,13 @@ export type TicketListRow = {
     soldPrice: number;
     discountType?: 'percent' | 'amount';
     discountValue?: number;
+    /**
+     * สองค่านี้ไม่เกี่ยวกับเงิน — ป้าย "ยังไม่ตัดสต็อก" บนแถวอ่านจากมัน
+     * (ร้านขอ 7 ธ.ค. 2569) คำถาม "ใบไหนลงมือแล้วแต่ของยังไม่ถูกตัด" ต้องตอบได้
+     * โดยไม่ต้องเปิดทีละใบ เหมือนที่ `attachments` ทำให้ตอบเรื่องสลิปได้
+     */
+    positions?: { product: string }[];
+    actualQtyMap?: Record<string, number | string>;
   }[];
   /**
    * ยอดที่รับแล้ว และไฟล์แนบของแต่ละแถว.

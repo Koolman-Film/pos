@@ -7,6 +7,8 @@ import { createPortal } from 'react-dom';
 import { Badge, getStatus, type StatusConfig } from '@/components/ui/Badge';
 import { JobDates } from '@/components/tickets/JobDates';
 import { countMissingEvidence } from '@/lib/domain/paymentEvidence';
+import { UncutStockChip } from '@/components/tickets/UncutStockChip';
+import { missingStockCut } from '@/lib/domain/techQty';
 import { PeriodShopFilter } from '@/components/ui/PeriodShopFilter';
 import { rememberTicketFilter } from '@/lib/browser/ticketFilter';
 import { fmt, fmtThaiDate } from '@/lib/domain/format';
@@ -528,6 +530,22 @@ export function TicketList({
                                 </p>
                               );
                             })()}
+                            {/*
+                              ลงมือแล้วแต่ยังไม่ได้ตัดสต็อก (ร้านขอ 7 ธ.ค. 2569).
+
+                              ใบงานขึ้นแถบเตือนอยู่แล้ว แต่ต้องเปิดใบนั้นถึงจะ
+                              เห็น ซึ่งไม่ช่วยคนที่ยังไม่รู้ว่าใบไหนมีปัญหา —
+                              ป้ายบนแถวทำให้กวาดตาทั้งหน้าทีเดียวจบ
+                            */}
+                            <UncutStockChip
+                              rows={missingStockCut(
+                                {
+                                  items: t.items.map((i) => ({ ...i, category: i.category ?? '' })),
+                                  status: t.status,
+                                },
+                                statuses.map((s) => s.key),
+                              )}
+                            />
                             <p
                               className="text-xs mt-1.5 hidden sm:block"
                               style={{ color: 'var(--ink-faint)' }}

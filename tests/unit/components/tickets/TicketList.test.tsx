@@ -243,3 +243,84 @@ describe('TicketList — จองผ่าน', () => {
     expect(screen.queryByText(/จองผ่าน/)).toBeNull();
   });
 });
+
+/**
+ * ป้าย "ยังไม่ตัดสต็อก" บนแถว (ร้านขอ 7 ธ.ค. 2569).
+ *
+ * ใบงานขึ้นแถบเตือนอยู่แล้ว แต่ต้องเปิดใบนั้นถึงจะเห็น — ป้ายบนแถวตอบคำถาม
+ * "ใบไหนลงมือแล้วแต่ของยังไม่ถูกตัด" โดยไม่ต้องเปิดทีละใบ เหมือนที่ป้ายสลิปทำ
+ *
+ * สถานะในชุดนี้ตั้งชื่อให้เพี้ยนจากชุดตั้งต้นโดยตั้งใจ เพราะกฎตัดสินจากลำดับ
+ */
+describe('TicketList — ยังไม่ตัดสต็อก', () => {
+  const renamed = [
+    { key: 'รับรถแล้ว', short: 'รับรถ', bg: '#F1EDE7', text: '#6B5F55', dot: '#B5AAA1' },
+    { key: 'ตรวจก่อนลงมือ', short: 'ตรวจก่อน', bg: '#F1EDE7', text: '#6B5F55', dot: '#B5AAA1' },
+    { key: 'ลงมือติดตั้ง', short: 'ลงมือ', bg: '#DEEEEC', text: '#286B62', dot: '#2F8F82' },
+  ];
+
+  const renderRow = (status: string, items: Record<string, unknown>[]) =>
+    render(
+      <TicketList
+        tickets={[
+          {
+            ...tickets[0],
+            status,
+            items: items as never,
+            dropOffDateObj: new Date(),
+            pickupDateObj: new Date(),
+          },
+        ]}
+        statuses={renamed}
+        canDo={() => true}
+        accessibleShops={[{ id: 'cm', name: 'CM' }]}
+      />,
+    );
+
+  it('ลงมือแล้ว ยังไม่กรอกจำนวนที่ใช้จริง ขึ้นป้าย', () => {
+    renderRow('ลงมือติดตั้ง', [{ category: 'ฟิล์มกรองแสง', sold: 'ฟิล์ม A', soldPrice: 5100 }]);
+    expect(screen.getByText('ยังไม่ตัดสต็อก')).toBeInTheDocument();
+  });
+
+  it('กรอกครบแล้ว ไม่มีป้าย', () => {
+    renderRow('ลงมือติดตั้ง', [
+      {
+        category: 'ฟิล์มกรองแสง',
+        sold: 'ฟิล์ม A',
+        soldPrice: 5100,
+        actualQtyMap: { 'ฟิล์ม A': 3 },
+      },
+    ]);
+    expect(screen.queryByText('ยังไม่ตัดสต็อก')).toBeNull();
+  });
+
+  it('ยังไม่ลงมือ (สองสถานะแรก) ไม่มีป้าย', () => {
+    for (const status of ['รับรถแล้ว', 'ตรวจก่อนลงมือ']) {
+      const { unmount } = renderRow(status, [
+        { category: 'ฟิล์มกรองแสง', sold: 'ฟิล์ม A', soldPrice: 5100 },
+      ]);
+      expect(screen.queryByText('ยังไม่ตัดสต็อก')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('งานบริการล้วน ไม่มีของให้ตัด จึงไม่มีป้าย', () => {
+    renderRow('ลงมือติดตั้ง', [{ category: 'งานบริการ', sold: 'ล้างรถ', soldPrice: 300 }]);
+    expect(screen.queryByText('ยังไม่ตัดสต็อก')).toBeNull();
+  });
+
+  it('ฟิล์มที่แยกตำแหน่ง นับตามสินค้าในตำแหน่ง และบอกจำนวนที่ค้าง', () => {
+    // แถวฟิล์มเก็บสินค้าไว้ใน positions ส่วน sold เป็นบรรทัดสรุป ไม่ใช่สินค้า
+    renderRow('ลงมือติดตั้ง', [
+      {
+        category: 'ฟิล์มกรองแสง',
+        sold: 'เต็มคัน: บานหน้า, คู่หน้า',
+        soldPrice: 9000,
+        positions: [{ product: 'ฟิล์ม A' }, { product: 'ฟิล์ม B' }],
+        actualQtyMap: { 'ฟิล์ม A': 2 },
+      },
+      { category: 'ฟิล์มกันรอย', sold: 'TPU', soldPrice: 4000 },
+    ]);
+    expect(screen.getByText(/ยังไม่ตัดสต็อก/)).toHaveTextContent('2');
+  });
+});

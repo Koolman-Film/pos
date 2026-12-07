@@ -28,6 +28,7 @@ import type { ReactNode } from 'react';
 
 import { LineChart } from '@/components/charts/LineChart';
 import { JobDates } from '@/components/tickets/JobDates';
+import { UncutStockChip } from '@/components/tickets/UncutStockChip';
 import { getStatus, type StatusConfig } from '@/components/ui/Badge';
 import { fmt, fmtThaiDate, fmtThaiDateLong, hhmm, shopDayKey } from '@/lib/domain/format';
 
@@ -167,6 +168,14 @@ export type RecentJob = {
   dropOff?: Date | null;
   /** วันที่ส่งงาน */
   pickup?: Date | null;
+  /**
+   * จำนวนแถวที่ลงมือไปแล้วแต่ยังไม่ได้กรอกจำนวนที่ใช้จริง — 0 คือไม่มีปัญหา
+   * (ร้านขอ 7 ธ.ค. 2569)
+   *
+   * นับมาจากเซิร์ฟเวอร์ ไม่ใช่นับที่นี่ เพราะกฎตัดสินจาก "ลำดับ" ของสถานะ และ
+   * ลำดับนั้นคือ sort_order ที่หน้าเซิร์ฟเวอร์อ่านมาอยู่แล้ว
+   */
+  uncutRows?: number;
 };
 
 /** The two counters on the "รอการอนุมัติ" card. */
@@ -994,6 +1003,14 @@ export function Dashboard({
                   <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--ink-soft)' }}>
                     {t.products.join(', ') || 'ยังไม่ระบุสินค้า'}
                   </p>
+                  {/*
+                    ลงมือแล้วแต่ยังไม่ได้ตัดสต็อก (ร้านขอ 7 ธ.ค. 2569).
+
+                    หน้านี้คือหน้าที่เปิดค้างไว้ทั้งวัน ป้ายจึงต้องมาถึงตรงนี้
+                    ไม่ใช่รออยู่ในใบงานที่ต้องเปิดเองถึงจะเห็น — แดง เพราะตัวเลข
+                    ผิดไปแล้ว ทั้งสต็อกและกำไรขั้นต้นของเดือนนั้น
+                  */}
+                  <UncutStockChip rows={t.uncutRows ?? 0} />
                 </div>
               </Link>
               {/*

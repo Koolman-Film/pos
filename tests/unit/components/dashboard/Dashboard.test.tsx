@@ -260,6 +260,28 @@ describe('Dashboard recent jobs', () => {
     render(<Dashboard {...base} recentJobs={[job({ brand: '', model: '' })]} />);
     expect(screen.getByText('คุณ เอ · 1กก')).toBeInTheDocument();
   });
+
+  /*
+    ป้าย "ยังไม่ตัดสต็อก" บนงานล่าสุด (ร้านขอ 7 ธ.ค. 2569).
+
+    จำนวนแถวนับมาจากเซิร์ฟเวอร์แล้ว (app/(app)/dashboard/page.tsx) เพราะกฎ
+    ตัดสินจากลำดับของสถานะ หน้านี้จึงมีหน้าที่แค่แสดง — เทสต์จึงป้อนตัวเลข
+    ส่วนกฎว่าเมื่อไหร่ควรเป็นเท่าไหร่ อยู่ใน techQty.test.ts
+  */
+  it('งานที่ยังไม่ได้ตัดสต็อก ขึ้นป้ายบนแถว', () => {
+    render(<Dashboard {...base} recentJobs={[job({ uncutRows: 1 })]} />);
+    expect(screen.getByText('ยังไม่ตัดสต็อก')).toBeInTheDocument();
+  });
+
+  it('ค้างหลายแถว บอกจำนวนไปด้วย', () => {
+    render(<Dashboard {...base} recentJobs={[job({ uncutRows: 3 })]} />);
+    expect(screen.getByText(/ยังไม่ตัดสต็อก/)).toHaveTextContent('3');
+  });
+
+  it('ตัดสต็อกครบแล้ว ไม่มีป้าย', () => {
+    render(<Dashboard {...base} recentJobs={[job({ uncutRows: 0 })]} />);
+    expect(screen.queryByText('ยังไม่ตัดสต็อก')).toBeNull();
+  });
 });
 
 describe('Dashboard create-ticket button', () => {

@@ -41,6 +41,7 @@ import {
   type VisitDates,
 } from '@/components/dashboard/appointments';
 import { branchShare, finnixShare } from '@/lib/domain/finnixShare';
+import { missingStockCut } from '@/lib/domain/techQty';
 import { buildBranchComparison } from '@/components/dashboard/branchTotals';
 import {
   buildMoneySources,
@@ -107,7 +108,7 @@ export default async function DashboardPage({
         supabase
           .from('tickets')
           .select(
-            'id, shop_id, customer_name, plate, brand, model, service_type, booking_channel, status, revenue_kind, extras, drop_off_date, pickup_date, ticket_items(category, booked, sold, interested, sold_price, discount_type, discount_value, revenue_kind, finnix_amount, received_at, delivered_at), ticket_payments(amount, method, paid_at), ticket_status_history(status, changed_at)',
+            'id, shop_id, customer_name, plate, brand, model, service_type, booking_channel, status, revenue_kind, extras, drop_off_date, pickup_date, ticket_items(category, booked, sold, interested, sold_price, discount_type, discount_value, revenue_kind, finnix_amount, received_at, delivered_at, actual_qty, ticket_item_positions(product)), ticket_payments(amount, method, paid_at), ticket_status_history(status, changed_at)',
           )
           // Soft-deleted tickets (migration 0013) are out of every figure on this
           // screen — revenue, job counts, the calendar and the bookings window.
@@ -314,6 +315,19 @@ export default async function DashboardPage({
       sold: i.sold ?? '',
       receivedAt: i.received_at,
       deliveredAt: i.delivered_at,
+    })),
+    /*
+      แถวที่ต้องกรอก "จำนวนที่ใช้จริง" — ป้าย "ยังไม่ตัดสต็อก" บนงานล่าสุด
+      อ่านจากตรงนี้ (ร้านขอ 7 ธ.ค. 2569)
+
+      แยกจาก `lines` และ `items` เพราะสองอันนั้นเป็นเรื่องเงินและวัน ส่วนอันนี้
+      เป็นรูปร่างที่ lib/domain/techQty.ts ขอ — ดิบ ๆ ตามที่ `qtyProducts` อ่าน
+    */
+    qtyItems: (t.ticket_items ?? []).map((i) => ({
+      category: i.category ?? '',
+      sold: i.sold ?? '',
+      positions: (i.ticket_item_positions ?? []).map((q) => ({ product: q.product })),
+      actualQtyMap: (i.actual_qty ?? {}) as Record<string, number | string>,
     })),
     /*
       บรรทัดที่แบ่งรายได้กัน กลายเป็นน้ำหนักสองก้อน (migration 0084).
@@ -794,6 +808,8 @@ export default async function DashboardPage({
     text: s.text_color,
     dot: s.dot,
   }));
+  // เรียงตาม sort_order มาจากคิวรีแล้ว — "ลงมือแล้วหรือยัง" อ่านลำดับนี้ ไม่ใช่ชื่อ
+  const statusKeys = statuses.map((s) => s.key);
 
   // Per-status bars over the shop-filtered set. The prototype divides by
   // `visible.length || 1` so an empty set yields 0% rather than NaN.
@@ -905,6 +921,11 @@ export default async function DashboardPage({
     total: ticketTotal(t),
     dropOff: t.dropOff,
     pickup: t.pickup,
+    /*
+      นับที่นี่ ไม่ส่งแถวดิบไปให้คอมโพเนนต์นับเอง — `statuses` เรียงตาม
+      sort_order อยู่แล้วบนเซิร์ฟเวอร์ และกฎข้อนี้ตัดสินจากลำดับ ไม่ใช่ชื่อ
+    */
+    uncutRows: missingStockCut({ items: t.qtyItems, status: t.status }, statusKeys),
   }));
 
   /*

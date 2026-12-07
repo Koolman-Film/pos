@@ -80,6 +80,9 @@ type ListRow = {
     sold_price: number;
     discount_type: string | null;
     discount_value: number | null;
+    /* ป้าย "ยังไม่ตัดสต็อก" อ่านสองค่านี้ — ต้องโหลดมาด้วย */
+    actual_qty: Record<string, number> | null;
+    ticket_item_positions: { product: string }[];
   }[];
   ticket_payments: { amount: number; attachments: string[] | null }[];
   deleted_at: string | null;
@@ -88,7 +91,7 @@ type ListRow = {
 
 const LIST_SELECT =
   'id, shop_id, customer_name, plate, brand, model, phone, color, car_type, booking_channel, service_type, status, tech_by_category, drop_off_date, pickup_date, deleted_at, deleted_by, ' +
-  'ticket_items(category, sold, booked, sold_price, discount_type, discount_value), ticket_payments(amount, attachments)';
+  'ticket_items(category, sold, booked, sold_price, discount_type, discount_value, actual_qty, ticket_item_positions(product)), ticket_payments(amount, attachments)';
 
 export async function loadTicketList(): Promise<TicketListRow[]> {
   const supabase = await createClient();
@@ -127,6 +130,10 @@ export async function loadTicketList(): Promise<TicketListRow[]> {
       soldPrice: Number(i.sold_price || 0),
       discountType: (i.discount_type as 'percent' | 'amount' | null) || undefined,
       discountValue: i.discount_value != null ? Number(i.discount_value) : undefined,
+      // ป้าย "ยังไม่ตัดสต็อก" บนแถว — แถวที่ต้องกรอกจำนวน มาจาก positions
+      // ถ้ามี ไม่งั้นมาจาก sold (lib/domain/techQty.ts: qtyProducts)
+      positions: (i.ticket_item_positions ?? []).map((p) => ({ product: p.product })),
+      actualQtyMap: i.actual_qty ?? {},
     })),
     payments: (t.ticket_payments ?? []).map((p) => ({
       amount: Number(p.amount || 0),
@@ -183,6 +190,10 @@ export async function loadDeletedTicketList(): Promise<TicketListRow[]> {
       soldPrice: Number(i.sold_price || 0),
       discountType: (i.discount_type as 'percent' | 'amount' | null) || undefined,
       discountValue: i.discount_value != null ? Number(i.discount_value) : undefined,
+      // ป้าย "ยังไม่ตัดสต็อก" บนแถว — แถวที่ต้องกรอกจำนวน มาจาก positions
+      // ถ้ามี ไม่งั้นมาจาก sold (lib/domain/techQty.ts: qtyProducts)
+      positions: (i.ticket_item_positions ?? []).map((p) => ({ product: p.product })),
+      actualQtyMap: i.actual_qty ?? {},
     })),
     payments: (t.ticket_payments ?? []).map((p) => ({
       amount: Number(p.amount || 0),
