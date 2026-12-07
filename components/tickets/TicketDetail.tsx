@@ -20,7 +20,7 @@ import {
   payAccountLine,
   type PayAccount,
 } from '@/lib/domain/payAccount';
-import { reworkTicked, techOpenWhileLocked } from '@/lib/domain/techQty';
+import { missingStockCut, reworkTicked, techOpenWhileLocked } from '@/lib/domain/techQty';
 import { ticketsHref } from '@/lib/browser/ticketFilter';
 import { fitPrintPages } from '@/lib/print/fitToPage';
 
@@ -415,6 +415,21 @@ export function TicketDetail({
    * the boxes straight away rather than after saving and reloading.
    */
   const techOpen = locked && techOpenWhileLocked({ items: initialTicket.items, extras: t.extras });
+  /*
+    งานที่ลงมือแล้วแต่ยังไม่ได้ตัดสต็อก (ร้านถาม 7 ธ.ค. 2569).
+
+    อ่านจาก `initialTicket` คือสิ่งที่บันทึกไว้แล้ว ไม่ใช่ร่างที่กำลังพิมพ์ —
+    สต็อกตัดตอนกดบันทึก คำเตือนจึงต้องอยู่จนกว่าจะบันทึกจริง ไม่ใช่หายไปตอนพิมพ์
+    ตัวเลขตัวสุดท้ายเสร็จ ซึ่งจะทำให้คนคิดว่าเรียบร้อยแล้วทั้งที่ยังไม่ได้กด
+
+    สถานะตัดสินจากลำดับใน `statuses` ไม่ใช่ชื่อ — ร้านเปลี่ยนชื่อสถานะเองได้
+  */
+  const uncutRows = isNew
+    ? 0
+    : missingStockCut(
+        { items: initialTicket.items, status: t.status },
+        statuses.map((x) => x.key),
+      );
   const techFrozen = locked && !techOpen;
 
   const [savingTech, setSavingTech] = useState(false);
@@ -1436,6 +1451,39 @@ export function TicketDetail({
             </div>
           )}
 
+          {uncutRows > 0 && (
+            <div
+              className="rounded-2xl p-4 mb-5"
+              style={{ background: '#FBEAEC', border: '1.5px solid #E7A6AE' }}
+              role="alert"
+            >
+              <p
+                className="text-sm font-semibold flex items-center gap-2"
+                style={{ color: '#B23A48' }}
+              >
+                <i className="fa-solid fa-triangle-exclamation"></i>
+                งานนี้ลงมือแล้ว แต่ยังไม่ได้ตัดสต็อก
+              </p>
+              <p className="text-xs mt-1" style={{ color: 'var(--ink-soft)' }}>
+                ยังไม่ได้กรอกจำนวนที่ใช้จริงอีก{' '}
+                <b style={{ color: 'var(--ink)' }}>{uncutRows} รายการ</b> —
+                สต็อกบนจอจะมากกว่าของบนชั้น และใบงานนี้จะเข้ารายงานรายเดือนเป็นรายได้ที่ไม่มีต้นทุน
+                ทำให้กำไรขั้นต้นสูงกว่าความจริง
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  document
+                    .getElementById('tech-section')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+                className="btn-outline text-xs px-3 py-1.5 rounded-lg mt-2 font-semibold"
+              >
+                <i className="fa-solid fa-arrow-down mr-1.5"></i>ไปที่ข้อมูลของช่าง
+              </button>
+            </div>
+          )}
+
           {locked && (
             <div
               className="rounded-2xl p-4 mb-5"
@@ -2079,6 +2127,7 @@ export function TicketDetail({
             section that is not theirs.
           */}
               <div
+                id="tech-section"
                 data-guard="tech"
                 style={
                   techFrozen

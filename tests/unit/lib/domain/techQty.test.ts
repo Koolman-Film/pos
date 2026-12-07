@@ -5,8 +5,10 @@ import {
   hasActualQty,
   missingQtyCount,
   qtyProducts,
+  missingStockCut,
   reworkTicked,
   techOpenWhileLocked,
+  workStarted,
 } from '@/lib/domain/techQty';
 
 /**
@@ -101,5 +103,83 @@ describe('reworkTicked', () => {
     expect(reworkTicked({ Service: { checked: true } })).toBe(false);
     expect(reworkTicked({})).toBe(false);
     expect(reworkTicked(null)).toBe(false);
+  });
+});
+
+/**
+ * งานที่ลงมือแล้วแต่ยังไม่ได้ตัดสต็อก (ร้านถาม 7 ธ.ค. 2569).
+ *
+ * สองอย่างผิดพร้อมกันจากสาเหตุเดียว: สต็อกบนจอมากกว่าของบนชั้น และงานที่ส่งมอบ
+ * แล้วเข้ารายงานรายเดือนเป็นรายได้ที่ไม่มีต้นทุน
+ */
+describe('workStarted', () => {
+  // ลำดับตาม sort_order ซึ่งเป็นสิ่งที่ loadStatuses คืนมา
+  const keys = [
+    'จองแล้ว',
+    'กำลัง QC ก่อนติดตั้ง',
+    'กำลังติดตั้ง',
+    'รอส่งมอบ',
+    'ส่งมอบแล้ว',
+    'ค้างชำระ',
+  ];
+
+  it('สองขั้นแรกคือก่อนลงมือ', () => {
+    expect(workStarted(keys, 'จองแล้ว')).toBe(false);
+    expect(workStarted(keys, 'กำลัง QC ก่อนติดตั้ง')).toBe(false);
+  });
+
+  it('ตั้งแต่ขั้นที่สามขึ้นไป ของออกจากชั้นไปแล้ว', () => {
+    expect(workStarted(keys, 'กำลังติดตั้ง')).toBe(true);
+    expect(workStarted(keys, 'รอส่งมอบ')).toBe(true);
+    expect(workStarted(keys, 'ส่งมอบแล้ว')).toBe(true);
+    // รถออกจากร้านไปแล้วแน่นอน ค้างแค่เงิน
+    expect(workStarted(keys, 'ค้างชำระ')).toBe(true);
+  });
+
+  it('ตัดสินจากลำดับ ไม่ใช่ชื่อ — ร้านเปลี่ยนชื่อสถานะเองได้', () => {
+    const renamed = ['รับรถ', 'ตรวจก่อนทำ', 'ลงมือ', 'รอลูกค้ามารับ', 'จบงาน'];
+    expect(workStarted(renamed, 'ตรวจก่อนทำ')).toBe(false);
+    expect(workStarted(renamed, 'ลงมือ')).toBe(true);
+  });
+
+  it('สถานะที่ไม่รู้จัก ตอบว่ายังไม่เริ่ม ดีกว่าขึ้นคำเตือนที่อธิบายไม่ได้', () => {
+    expect(workStarted(keys, 'สถานะที่ร้านเพิ่งเพิ่ม')).toBe(false);
+    expect(workStarted([], 'ส่งมอบแล้ว')).toBe(false);
+  });
+});
+
+describe('missingStockCut', () => {
+  const keys = ['จองแล้ว', 'รอ QC', 'กำลังติดตั้ง', 'รอส่งมอบ', 'ส่งมอบแล้ว'];
+  const film = { category: 'ฟิล์มกรองแสง', sold: 'ฟิล์ม Ceramic 40%' };
+
+  it('งานที่ลงมือแล้วและยังไม่กรอกจำนวน นับเป็นค้าง', () => {
+    expect(missingStockCut({ items: [film], status: 'ส่งมอบแล้ว' }, keys)).toBe(1);
+  });
+
+  it('งานที่ยังไม่ลงมือ ไม่ต้องเตือน — ของยังอยู่บนชั้น', () => {
+    expect(missingStockCut({ items: [film], status: 'จองแล้ว' }, keys)).toBe(0);
+  });
+
+  it('กรอกครบแล้ว ไม่เตือน', () => {
+    const done = { ...film, actualQtyMap: { 'ฟิล์ม Ceramic 40%': 95 } };
+    expect(missingStockCut({ items: [done], status: 'ส่งมอบแล้ว' }, keys)).toBe(0);
+  });
+
+  it('งานบริการล้วน ไม่เตือน — เป็นค่าแรง ไม่มีของให้ตัด', () => {
+    expect(
+      missingStockCut(
+        { items: [{ category: 'งานบริการ', sold: 'ลอกฟิล์ม' }], status: 'ส่งมอบแล้ว' },
+        keys,
+      ),
+    ).toBe(0);
+  });
+
+  it('ใบที่มีทั้งบริการและของ นับเฉพาะของ', () => {
+    expect(
+      missingStockCut(
+        { items: [{ category: 'งานบริการ', sold: 'ลอกฟิล์ม' }, film], status: 'ส่งมอบแล้ว' },
+        keys,
+      ),
+    ).toBe(1);
   });
 });

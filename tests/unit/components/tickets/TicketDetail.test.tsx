@@ -1595,3 +1595,106 @@ describe('TicketDetail — ลำดับวันที่รับงาน/�
     expect(saveAction).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * งานที่ลงมือแล้วแต่ยังไม่ได้ตัดสต็อก — แถบเตือนบนหัวใบงาน (ร้านถาม 7 ธ.ค. 2569).
+ *
+ * เตือนที่ใบงาน ไม่ใช่ที่รายงาน เพราะคนที่แก้ได้คือคนที่เปิดใบนี้อยู่ และสิ่งที่
+ * ต้องทำคือกรอกจำนวนที่ใช้จริง ซึ่งอยู่ห่างออกไปแค่ปุ่มเดียว
+ *
+ * สถานะอ่านจาก "ลำดับ" ของ statuses ที่ส่งเข้ามา ไม่ใช่ชื่อ — ร้านเปลี่ยนชื่อเอง
+ * ได้ เทสต์ชุดนี้จึงตั้งชื่อสถานะเป็นชื่อที่ไม่มีในชุดตั้งต้นโดยตั้งใจ
+ */
+describe('TicketDetail — เตือนงานที่ยังไม่ได้ตัดสต็อก', () => {
+  // ชื่อสถานะตั้งใจให้เพี้ยนจากชุดตั้งต้น เพื่อพิสูจน์ว่าโค้ดไม่ได้เทียบชื่อ
+  const renamed = [
+    { key: 'รับรถแล้ว', short: 'รับรถแล้ว', bg: '#F1EDE7', text: '#6B5F55', dot: '#B5AAA1' },
+    { key: 'ตรวจก่อนลงมือ', short: 'ตรวจก่อน', bg: '#F1EDE7', text: '#6B5F55', dot: '#B5AAA1' },
+    { key: 'ลงมือติดตั้ง', short: 'ลงมือ', bg: '#DEEEEC', text: '#286B62', dot: '#2F8F82' },
+    { key: 'คืนรถแล้ว', short: 'คืนรถ', bg: '#DEEEEC', text: '#286B62', dot: '#2F8F82' },
+  ];
+  const WARNING = /งานนี้ลงมือแล้ว แต่ยังไม่ได้ตัดสต็อก/;
+
+  const filmItem = (actualQtyMap?: Record<string, number>) => ({
+    category: 'ฟิล์มกรองแสง',
+    booked: '',
+    bookedPrice: 0,
+    sold: 'ฟิล์ม 3M CRM 60%',
+    soldPrice: 4500,
+    ...(actualQtyMap ? { actualQtyMap } : {}),
+  });
+
+  it('ลงมือแล้ว แต่ยังไม่กรอกจำนวนที่ใช้จริง — ขึ้นแถบเตือน พร้อมจำนวนแถวที่ค้าง', () => {
+    render(
+      <TicketDetail
+        {...baseProps(makeTicket({ status: 'ลงมือติดตั้ง', items: [filmItem()] }))}
+        statuses={renamed}
+      />,
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toMatch(WARNING);
+    expect(alert.textContent).toMatch(/1 รายการ/);
+  });
+
+  it('กรอกจำนวนที่ใช้จริงครบแล้ว — ไม่ขึ้นแถบเตือน', () => {
+    render(
+      <TicketDetail
+        {...baseProps(
+          makeTicket({
+            status: 'ลงมือติดตั้ง',
+            items: [filmItem({ 'ฟิล์ม 3M CRM 60%': 2 })],
+          }),
+        )}
+        statuses={renamed}
+      />,
+    );
+    expect(screen.queryByText(WARNING)).toBeNull();
+  });
+
+  it('ยังไม่ลงมือ (สองสถานะแรก) — ไม่ขึ้นแถบเตือน แม้ยังไม่กรอก', () => {
+    for (const status of ['รับรถแล้ว', 'ตรวจก่อนลงมือ']) {
+      const { unmount } = render(
+        <TicketDetail
+          {...baseProps(makeTicket({ status, items: [filmItem()] }))}
+          statuses={renamed}
+        />,
+      );
+      expect(screen.queryByText(WARNING)).toBeNull();
+      unmount();
+    }
+  });
+
+  it('งานบริการล้วน — ไม่มีของให้ตัด จึงไม่ขึ้นแถบเตือน', () => {
+    render(
+      <TicketDetail
+        {...baseProps(
+          makeTicket({
+            status: 'คืนรถแล้ว',
+            items: [
+              { category: 'งานบริการ', booked: '', bookedPrice: 0, sold: 'ล้างรถ', soldPrice: 300 },
+            ],
+          }),
+        )}
+        statuses={renamed}
+      />,
+    );
+    expect(screen.queryByText(WARNING)).toBeNull();
+  });
+
+  it('ปุ่มในแถบเตือน พาไปที่บล็อกข้อมูลของช่าง', async () => {
+    const user = userEvent.setup();
+    const scrollIntoView = vi.fn();
+    const { container } = render(
+      <TicketDetail
+        {...baseProps(makeTicket({ status: 'คืนรถแล้ว', items: [filmItem()] }))}
+        statuses={renamed}
+      />,
+    );
+    const target = container.querySelector('#tech-section')!;
+    expect(target).toBeTruthy();
+    (target as HTMLElement).scrollIntoView = scrollIntoView;
+
+    await user.click(screen.getByRole('button', { name: /ไปที่ข้อมูลของช่าง/ }));
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
+});
