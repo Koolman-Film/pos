@@ -7,6 +7,7 @@ import { currentMonthValue, daysAgoValue, todayValue } from '@/lib/domain/now';
 import { DEFAULT_PERIOD } from '@/lib/domain/period';
 import { PeriodShopFilter, type Shop } from '@/components/ui/PeriodShopFilter';
 import { StatusPill } from '@/components/ui/StatusPill';
+import { SavedToast } from '@/components/ui/SavedToast';
 import { WholesaleCommission } from '@/components/commission/WholesaleCommission';
 import type {
   CommissionPayment,
@@ -104,6 +105,7 @@ export function CommissionModule({
     team: string;
   }>({ category: 'ค่าคอมพนักงาน', name: '', type: 'percent_of_sale', value: 0, team: '' });
   const [isPending, startTransition] = useTransition();
+  const [saved, setSaved] = useState<string | null>(null);
 
   const filteredRules =
     shopFilter === 'all' ? rules : rules.filter((r) => r.shop === 'all' || r.shop === shopFilter);
@@ -127,6 +129,8 @@ export function CommissionModule({
       await addRuleAction(input);
       setShowAdd(false);
       setNr({ category: 'ค่าคอมพนักงาน', name: '', type: 'percent_of_sale', value: 0, team: '' });
+      // ฟอร์มปิดลงไปเฉย ๆ บอกไม่ได้ว่าบันทึกสำเร็จ หรือกดปิดไปเอง (ร้านขอ 8 ธ.ค. 2569)
+      setSaved(`เพิ่มเกณฑ์ค่าคอมแล้ว · ${input.name}`);
     });
   }
 
@@ -292,6 +296,7 @@ export function CommissionModule({
         canEdit={canAdd}
         saveSchemeAction={saveSchemeAction}
       />
+      <SavedToast message={saved} onDone={() => setSaved(null)} />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { useState, useTransition } from 'react';
 import { Badge, type StatusConfig } from '@/components/ui/Badge';
 import { PHONE_HINT, PhoneOwnersWarning } from '@/components/ui/PhoneField';
 import { fmt, fmtThaiDate } from '@/lib/domain/format';
+import { SavedToast } from '@/components/ui/SavedToast';
 import { findPhoneOwners, sanitizePhoneTyping } from '@/lib/domain/phone';
 
 import type { CustomerRow } from './types';
@@ -68,6 +69,14 @@ export function CustomersModule({
     ]),
   );
 
+  /*
+    "บันทึกแล้ว" — เอ่ยชื่อลูกค้าที่เพิ่งบันทึก (ร้านขอ 8 ธ.ค. 2569).
+
+    ฟอร์มปิดลงไปเฉย ๆ คือคำตอบที่กำกวม: บันทึกสำเร็จ กับกดปิดไปเอง หน้าตา
+    เหมือนกัน และทะเบียนลูกค้ายาวพอที่จะหาแถวที่เพิ่งบันทึกไม่เจอด้วยตา
+  */
+  const [saved, setSaved] = useState<string | null>(null);
+
   function submit() {
     if (!form) return;
     setError(null);
@@ -77,8 +86,10 @@ export function CustomersModule({
         setError(res.error || 'บันทึกไม่สำเร็จ');
         return;
       }
+      const who = form.name;
       setForm(null);
       router.refresh();
+      setSaved(`บันทึกลูกค้าแล้ว · ${who}`);
     });
   }
 
@@ -92,6 +103,7 @@ export function CustomersModule({
         return;
       }
       router.refresh();
+      setSaved(`ลบลูกค้าแล้ว · ${c.name}`);
     });
   }
 
@@ -320,6 +332,7 @@ export function CustomersModule({
           </div>
         ))}
       </div>
+      <SavedToast message={saved} onDone={() => setSaved(null)} />
     </div>
   );
 }

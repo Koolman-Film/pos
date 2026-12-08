@@ -1,7 +1,6 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { redirect } from 'next/navigation';
 
 import { getSessionContext } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
@@ -64,6 +63,15 @@ export async function getWholesaleAttachmentUrl(
  * Persist a PO and all its child rows. Creating a *new* order additionally
  * requires `wholesale.createNew`; editing an existing one only requires a valid
  * session (the sensitive transitions have their own gated actions below).
+ *
+ * บันทึกแล้วอยู่หน้าเดิม ไม่เด้งกลับรายการ (ร้านขอ 8 ธ.ค. 2569).
+ *
+ * เดิมจบด้วย `redirect('/wholesale')` — กดบันทึกแล้วหลุดกลับไปหน้ารายการทุกครั้ง
+ * จะทำงานกับ PO ใบเดิมต่อ ก็ต้องไปหามันใหม่ ซึ่งในรายการยาว ๆ แปลว่าต้องค้นหา
+ * ทุกครั้งที่บันทึก — ใบงานเลิกทำแบบนี้ไปแล้ว ขายส่งเป็นที่สุดท้ายที่ยังเหลืออยู่
+ *
+ * คืน id กลับไปแทน ฝั่งหน้าจอค้างอยู่ที่เดิมแล้วขึ้นข้อความว่าบันทึกแล้ว ส่วน PO
+ * ใบใหม่ต้องเปลี่ยน URL เป็นเลขที่จริง ไม่งั้นกดบันทึกอีกทีจะได้ใบที่สอง
  */
 export async function saveOrder(input: SaveOrderInput, isNew: boolean) {
   const session = await getSessionContext();
@@ -189,7 +197,8 @@ export async function saveOrder(input: SaveOrderInput, isNew: boolean) {
   */
   revalidatePath('/wholesale');
   revalidatePath('/stock');
-  redirect('/wholesale');
+  revalidatePath(`/wholesale/${orderId}`);
+  return { ok: true as const, id: orderId };
 }
 
 function toQtyMap(rows: { name: string; qty: number }[]): QtyMap {

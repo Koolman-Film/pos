@@ -23,6 +23,7 @@ import {
   type LedgerFilter,
 } from '@/components/stock/ledgerFilter';
 import { fmt, fmtThaiDate } from '@/lib/domain/format';
+import { SavedToast } from '@/components/ui/SavedToast';
 import {
   buildStockReport,
   LOW_SQFT,
@@ -838,6 +839,15 @@ export function StockModule({
       ),
   }));
 
+  /*
+    "บันทึกแล้ว" — บอกว่าอะไรถูกบันทึก (ร้านขอ 8 ธ.ค. 2569).
+
+    แผงปิดลงไปเฉย ๆ คือคำตอบที่กำกวม: บันทึกสำเร็จ กับกดปิดไปเอง หน้าตาเหมือนกัน
+    ทุกประการ และโมดูลนี้แก้ของที่เป็นตัวเลขของจริงบนชั้น — ความไม่แน่ใจว่า
+    "กดไปแล้วหรือยัง" จบลงด้วยการกดซ้ำ ซึ่งที่นี่แปลว่าเบิกซ้ำ
+  */
+  const [saved, setSaved] = useState<string | null>(null);
+
   async function submitWithdraw() {
     if (!wd.id) return;
     await actions.withdraw?.({
@@ -848,6 +858,9 @@ export function StockModule({
       ticketId: wd.ticketId,
     });
     setPanel(null);
+    setSaved(
+      `บันทึกการเบิกแล้ว · ${stock.find((s) => s.id === wd.id)?.name ?? ''} ${fmt(Number(wd.qty))}`,
+    );
   }
 
   function startEdit(s: StockItem) {
@@ -872,9 +885,14 @@ export function StockModule({
     });
     setEditingId(null);
     setEditForm(null);
+    setSaved(`บันทึกสินค้าแล้ว · ${editForm.name}`);
   }
   async function deleteStockItem(id: number) {
-    if (window.confirm('ยืนยันการลบสินค้านี้ออกจากสต็อก?')) await actions.deleteProduct?.(id);
+    if (window.confirm('ยืนยันการลบสินค้านี้ออกจากสต็อก?')) {
+      const name = stock.find((s) => s.id === id)?.name ?? '';
+      await actions.deleteProduct?.(id);
+      setSaved(`ลบสินค้าแล้ว · ${name}`);
+    }
   }
 
   async function submitAdjust() {
@@ -895,6 +913,7 @@ export function StockModule({
     await actions.adjustStock?.({ id: adj.id, counted: Number(adj.counted) });
     setPanel(null);
     setAdj({ id: stock[0]?.id ?? 0, counted: 0, note: '' });
+    setSaved(`ปรับสต็อกแล้ว · ${item?.name ?? ''} เหลือ ${fmt(Number(adj.counted))}`);
   }
 
   async function exportExcel() {
@@ -2796,6 +2815,7 @@ export function StockModule({
             </div>,
             document.body,
           )}
+        <SavedToast message={saved} onDone={() => setSaved(null)} />
       </div>
     </OptionManageProvider>
   );

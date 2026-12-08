@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import { WholesaleDetail } from '@/components/wholesale/WholesaleDetail';
+import { WholesaleDetailClient } from '@/components/wholesale/WholesaleDetailClient';
 import { getSessionContext } from '@/lib/auth/session';
 
 import { updateOptionListAction } from '../../optionListActions';
@@ -55,7 +55,7 @@ export default async function WholesaleDetailPage({ params }: { params: Promise<
   };
 
   return (
-    <WholesaleDetail
+    <WholesaleDetailClient
       order={data.order}
       isNew={data.isNew}
       caps={caps}

@@ -1969,3 +1969,70 @@ describe('WholesaleDetail — ปรับราคาด้วยยอดใ�
     expect(onSaveOrder).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * บันทึกแล้วอยู่หน้าเดิม (ร้านขอ 8 ธ.ค. 2569).
+ *
+ * _"ให้หลังจากกดบันทึก หรือมีการปรับแก้ไขแล้ว ให้ค้างอยู่หน้าเดิม ป้องกันการ
+ * เด้งกลับหน้าอื่นแล้วหางานเดิมไม่เจอ"_ — `saveOrder` เคยจบด้วย redirect กลับ
+ * หน้ารายการ จะทำงานกับ PO ใบเดิมต่อก็ต้องไปหามันใหม่ทุกครั้งที่บันทึก
+ *
+ * ใบงานเลิกทำแบบนี้ไปตั้งแต่ก่อนหน้า ขายส่งเป็นที่สุดท้ายที่ยังเหลืออยู่
+ */
+describe('WholesaleDetail — บันทึกแล้วอยู่หน้าเดิม', () => {
+  it('บันทึกสำเร็จ ขึ้นข้อความพร้อมเลขที่ใบ', async () => {
+    const user = userEvent.setup();
+    render(
+      <WholesaleDetail
+        order={order}
+        canDo={() => true}
+        onSaveOrder={async () => ({ ok: true, id: 'WS-CM-0091' })}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'บันทึก PO' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('บันทึก PO แล้ว · WS-CM-0091');
+  });
+
+  it('PO ใบใหม่ บอกหน้าเพจให้เปลี่ยน URL ไปที่เลขที่จริง', async () => {
+    // ไม่เปลี่ยน URL กดบันทึกอีกครั้งจะได้ใบที่สอง
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    render(
+      <WholesaleDetail
+        order={order}
+        isNew
+        canDo={() => true}
+        onSaveOrder={async () => ({ ok: true, id: 'WS-CM-0100' })}
+        onSaved={onSaved}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'บันทึก PO' }));
+    expect(onSaved).toHaveBeenCalledWith('WS-CM-0100', true);
+  });
+
+  it('ใบเดิม ก็บอกหน้าเพจเหมือนกัน เพื่อให้โหลดข้อมูลฝั่งเซิร์ฟเวอร์ใหม่', async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    render(
+      <WholesaleDetail
+        order={order}
+        canDo={() => true}
+        onSaveOrder={async () => ({ ok: true, id: 'WS-CM-0091' })}
+        onSaved={onSaved}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'บันทึก PO' }));
+    expect(onSaved).toHaveBeenCalledWith('WS-CM-0091', false);
+  });
+
+  it('แอ็กชันที่ไม่คืนอะไรมา ก็ยังบันทึกได้ และยังขึ้นข้อความ', async () => {
+    const user = userEvent.setup();
+    render(<WholesaleDetail order={order} canDo={() => true} onSaveOrder={async () => {}} />);
+
+    await user.click(screen.getByRole('button', { name: 'บันทึก PO' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('บันทึก PO แล้ว · WS-CM-0091');
+  });
+});

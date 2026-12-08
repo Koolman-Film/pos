@@ -5,6 +5,7 @@ import { ThaiDateInput } from '@/components/ui/ThaiDateInput';
 import { createPortal } from 'react-dom';
 
 import { ProductPicker, type ProductOption } from '@/components/ui/ProductPicker';
+import { SavedToast } from '@/components/ui/SavedToast';
 import { ShopButtons } from '@/components/ui/ShopButtons';
 import { OptionManageProvider } from '@/components/ui/optionManage';
 import {
@@ -178,6 +179,7 @@ export function WholesaleDetail({
   onSaveCustomer,
   onSaveSalesPerson,
   onBack,
+  onSaved,
   attachmentUrlAction,
 }: {
   order: WsOrder;
@@ -211,7 +213,24 @@ export function WholesaleDetail({
   attachmentUrlAction?: (path: string) => Promise<{ url?: string; error?: string }>;
   isNew?: boolean;
   onBack?: () => void;
-  onSaveOrder?: (order: WsOrder, isNew: boolean) => Promise<void> | void;
+  /**
+   * บันทึก PO สำเร็จแล้ว — หน้าเพจจัดการเรื่องเส้นทางต่อ.
+   *
+   * ใบใหม่: เปลี่ยน URL ไปที่เลขที่จริง · ใบเดิม: โหลดข้อมูลฝั่งเซิร์ฟเวอร์ใหม่
+   * เพื่อให้แถวที่เพิ่งบันทึกกลายเป็นแถวที่อนุมัติได้
+   *
+   * อยู่เป็น prop เพราะคอมโพเนนต์นี้ถูกเรนเดอร์เปล่า ๆ ในเทสต์ จึงเรียก
+   * `useRouter` เองไม่ได้ เหมือนเหตุผลเดียวกับ `onBack`
+   */
+  onSaved?: (id: string, isNew: boolean) => void;
+  /**
+   * บันทึก PO. คืน id กลับมา เพื่อให้ใบใหม่เปลี่ยน URL เป็นเลขที่จริงได้
+   * — ไม่คืนอะไรมาก็ยังบันทึกได้ตามปกติ แค่ข้อความยืนยันจะไม่มีเลขที่ต่อท้าย
+   */
+  onSaveOrder?: (
+    order: WsOrder,
+    isNew: boolean,
+  ) => Promise<{ ok?: boolean; id?: string } | void> | void;
   onApprovePrice?: (orderId: string) => Promise<void> | void;
   onRejectPrice?: (orderId: string) => Promise<void> | void;
   onMarkBadDebt?: (orderId: string) => Promise<void> | void;
@@ -354,6 +373,8 @@ export function WholesaleDetail({
 
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  /** "บันทึกแล้ว" — ตั้งเมื่อบันทึกสำเร็จ แล้วข้อความลบตัวเองทิ้ง */
+  const [saved, setSaved] = useState<string | null>(null);
 
   /**
    * ลบ PO — into ถังขยะ, not gone. The PO keeps its number so it cannot be
@@ -426,9 +447,24 @@ export function WholesaleDetail({
       return;
     }
     setSaveError(null);
-    // `onSaveOrder` (the `saveOrder` server action) persists then redirects back
-    // to the list, so there is nothing to navigate here on success.
-    if (onSaveOrder) await onSaveOrder(o, isNew);
+    if (!onSaveOrder) return;
+    const res = await onSaveOrder(o, isNew);
+    /*
+      บันทึกแล้วอยู่หน้าเดิม (ร้านขอ 8 ธ.ค. 2569).
+
+      เดิม `saveOrder` จบด้วย redirect กลับหน้ารายการ จะทำงานกับ PO ใบเดิมต่อ
+      ก็ต้องไปหามันใหม่ทุกครั้งที่บันทึก ตอนนี้หน้าอยู่ที่เดิม และข้อความบอกว่า
+      บันทึกแล้ว พร้อมเลขที่ใบ จะได้รู้ว่าบันทึกใบไหนไป
+
+      PO ใบใหม่เป็นกรณีเดียวที่ยังต้องเปลี่ยน URL — มันถูกเปิดที่ /wholesale/new
+      และเพิ่งได้เลขที่จริง ถ้าไม่เปลี่ยน กดบันทึกอีกทีจะได้ใบที่สอง
+      `onSavedNew` มาจากหน้าเพจ เพราะคอมโพเนนต์นี้เรนเดอร์เปล่า ๆ ในเทสต์
+      จึงเรียก `useRouter` เองไม่ได้
+    */
+    const savedId = (res && 'id' in res ? res.id : '') || (isNew ? '' : o.id);
+    window.__hasUnsavedFormChanges = false;
+    setSaved(`บันทึก PO แล้ว${savedId ? ` · ${savedId}` : ''}`);
+    if (savedId) onSaved?.(savedId, isNew);
   }
 
   // Discard edits and return to the list. Router-free (this component is unit
@@ -3158,6 +3194,7 @@ export function WholesaleDetail({
             </div>,
             document.body,
           )}
+        <SavedToast message={saved} onDone={() => setSaved(null)} />
       </div>
     </OptionManageProvider>
   );

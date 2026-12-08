@@ -14,6 +14,7 @@ import { useIsMounted } from '@/lib/hooks/useIsMounted';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { ManagedDropdown } from '@/components/ui/ManagedDropdown';
 import { AttachmentPeek } from '@/components/ui/AttachmentPeek';
+import { SavedToast } from '@/components/ui/SavedToast';
 import { FilePreview } from '@/components/ui/FilePreview';
 import { OptionManageProvider } from '@/components/ui/optionManage';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
@@ -347,6 +348,13 @@ export function AccountingModule({
   // attachment would look identical to the pristine form.
   const [exFiles, setExFiles] = useState<File[]>([]);
   const [addError, setAddError] = useState<string | null>(null);
+  /*
+    "บันทึกแล้ว" — บอกว่าอะไรถูกบันทึก (ร้านขอ 8 ธ.ค. 2569).
+
+    หน้าต่างปิดลงไปเฉย ๆ คือคำตอบที่กำกวม: บันทึกสำเร็จ กับกดปิดไปเอง หน้าตา
+    เหมือนกันทุกประการ ข้อความจึงต้องเอ่ยชื่อของที่บันทึก ไม่ใช่แค่ว่า "สำเร็จ"
+  */
+  const [saved, setSaved] = useState<string | null>(null);
   const [openingPath, setOpeningPath] = useState<string | null>(null);
   const [preview, setPreview] = useState<{
     url: string;
@@ -715,6 +723,10 @@ export function AccountingModule({
         setShowAdd(false);
         setEx(emptyEx());
         setExFiles([]);
+        const total = lines.reduce((n, l) => n + l.amount, 0);
+        const what =
+          lines.length > 1 ? `${lines.length} รายการ` : lines[0].desc || lines[0].category || '';
+        setSaved(`บันทึกค่าใช้จ่ายแล้ว · ${what} ${fmt(total)}`.replace('  ', ' '));
       } catch (e) {
         setAddError(e instanceof Error ? e.message : 'บันทึกค่าใช้จ่ายไม่สำเร็จ');
       }
@@ -828,6 +840,12 @@ export function AccountingModule({
       });
       setEditingExId(null);
       setEditExForm(null);
+      setSaved(
+        `แก้ไขค่าใช้จ่ายแล้ว · ${form.desc || form.category || ''} ${fmt(Number(form.amount))}`.replace(
+          '  ',
+          ' ',
+        ),
+      );
     });
   }
   function deleteExpense(id: number) {
@@ -835,6 +853,7 @@ export function AccountingModule({
     if (window.confirm('ยืนยันการลบรายการค่าใช้จ่ายนี้?')) {
       startTransition(async () => {
         await deleteExpenseAction(id);
+        setSaved('ลบรายการค่าใช้จ่ายแล้ว');
       });
     }
   }
@@ -2186,6 +2205,7 @@ export function AccountingModule({
             onClose={() => setPreview(null)}
           />
         )}
+        <SavedToast message={saved} onDone={() => setSaved(null)} />
       </div>
     </OptionManageProvider>
   );
