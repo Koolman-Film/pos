@@ -409,6 +409,22 @@ export function WholesaleDetail({
       );
       return;
     }
+    /*
+      เหตุผลของการปรับราคา เป็นของบังคับ (ร้านขอ 8 ธ.ค. 2569).
+
+      ตั้งแต่ช่องกรอกเปลี่ยนเป็น "ยอดใหม่ที่จะเรียกเก็บ" ตัวเลขส่วนต่างก็ไม่ได้
+      ผ่านมือใครอีก ระบบคิดให้เอง สิ่งเดียวที่เหลือให้คนอธิบายคือ "ทำไม" — และ
+      มันคือสิ่งที่ผู้บริหารใช้ตัดสินใจอนุมัติ กับสิ่งที่คนเปิดใบย้อนหลังต้องอ่าน
+
+      แถวที่ยอดไม่ขยับ ไม่บังคับ — มันคือแถวเปล่าที่ยังไม่ได้กรอก ไม่ใช่การ
+      ปรับราคาที่ไม่มีเหตุผล
+    */
+    if (o.adjustments.some((a) => Number(a.amount) !== 0 && !(a.reason ?? '').trim())) {
+      setSaveError(
+        'ใส่เหตุผลของการปรับราคาให้ครบทุกรายการก่อนบันทึก — เป็นหลักฐานว่าทำไมเก็บไม่เท่ายอดเดิม',
+      );
+      return;
+    }
     setSaveError(null);
     // `onSaveOrder` (the `saveOrder` server action) persists then redirects back
     // to the list, so there is nothing to navigate here on success.
@@ -927,6 +943,42 @@ export function WholesaleDetail({
   );
   const approvedAdjustmentCount = o.adjustments.filter(isApprovedAdjustment).length;
   const hasBreakdown = o.returns.length > 0 || approvedAdjustmentCount > 0;
+  /*
+    ปรับราคา — คนกรอก "ยอดใหม่ที่จะเรียกเก็บ" ไม่ใช่ส่วนต่าง (ร้านขอ 8 ธ.ค. 2569).
+
+    เก็บในฐานข้อมูลเป็น "ส่วนต่าง" เหมือนเดิม เพราะทั้งการอนุมัติ รายงานรายได้
+    และรายงานรายเดือน อ่านตัวเลขนี้เป็นยอดที่หักออกมาตั้งแต่ 0050 — เปลี่ยน
+    ความหมายของสิ่งที่เก็บไว้ จะทำให้ของเก่าทุกใบอ่านผิดย้อนหลัง การแปลงจึง
+    อยู่ตรงช่องกรอกที่เดียว
+
+    ยอดฐานของแถวหนึ่ง = ยอดสินค้า − ของคืน − ส่วนต่างของ "แถวอื่น" ที่อนุมัติแล้ว
+    แต่ละแถวจึงตอบคำถามเดียวกันเสมอ: ถ้ารายการนี้มีผล จะเก็บเงินได้เท่าไหร่
+  */
+  const adjustmentBase = (idx: number) =>
+    itemsTotal -
+    returnsTotal -
+    o.adjustments.reduce(
+      (s, a, i) => s + (i !== idx && isApprovedAdjustment(a) ? Number(a.amount || 0) : 0),
+      0,
+    );
+  // ปัดสองตำแหน่ง — ลบเลขทศนิยมของ floating point ออกก่อนเก็บลงฐานข้อมูล
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  /*
+    สิ่งที่พิมพ์อยู่ในช่อง เก็บแยกจากตัวเลขที่คำนวณได้.
+
+    ถ้าผูกช่องกับยอดที่คำนวณตรง ๆ พอคนลบตัวเลขทิ้งเพื่อพิมพ์ใหม่ ช่องจะเด้งกลับ
+    มาเป็นยอดเดิมทันที จนพิมพ์ไม่ได้ — ตัวที่พิมพ์ค้างไว้จึงต้องมีที่อยู่ของมันเอง
+  */
+  const [newTotalDraft, setNewTotalDraft] = useState<Record<string, string>>({});
+  function updateAdjustmentNewTotal(idx: number, key: string, raw: string) {
+    setNewTotalDraft((d) => ({ ...d, [key]: raw }));
+    const typed = Number(raw);
+    updateAdjustment(
+      idx,
+      'amount',
+      raw.trim() === '' || !Number.isFinite(typed) ? 0 : round2(adjustmentBase(idx) - typed),
+    );
+  }
   /*
     พนักงานขายของ PO ใบนี้.
 
@@ -2117,15 +2169,45 @@ export function WholesaleDetail({
                 </button>
               </div>
               <div className="mb-5">
-                <p className="text-xs font-medium mb-3" style={{ color: 'var(--ink-soft)' }}>
+                <p className="text-xs font-medium mb-2" style={{ color: 'var(--ink-soft)' }}>
                   <i className="fa-solid fa-money-bill-transfer mr-1.5"></i>ปรับราคา
                   (กรณีเก็บเงินไม่ตรงยอดเรียกเก็บ แม้ส่งของแล้ว)
                 </p>
+                {/*
+                  คำอธิบายอยู่ "เหนือแถว" ไม่ใช่ใต้ปุ่มเพิ่มรายการ (ร้านถาม 8 ธ.ค. 2569).
+
+                  ร้านเปิดใบเดิมแล้วจำไม่ได้ว่าช่องนี้คือราคาหลังปรับ หรือจำนวนที่จะปรับ
+                  — ซึ่งไม่ใช่ความผิดคนอ่าน คำอธิบายเดิมอยู่ใต้ปุ่มท้ายบล็อก ต้องเลื่อน
+                  ผ่านทุกแถวไปจนสุดถึงจะเจอ และ placeholder ในช่องก็หายทันทีที่มีตัวเลข
+                  คำตอบจึงต้องอยู่ "ก่อน" ช่องที่ต้องกรอก และอยู่ตลอดเวลา
+                */}
+                <div
+                  className="rounded-xl p-2.5 mb-2 text-xs"
+                  style={{ background: 'var(--paper)', color: 'var(--ink-soft)' }}
+                >
+                  <p className="font-semibold" style={{ color: 'var(--ink)' }}>
+                    ใส่ยอดใหม่ที่จะเรียกเก็บ — ระบบคิดส่วนต่างให้เอง
+                  </p>
+                  <p className="mt-1">
+                    เช่น ยอดเดิม 10,000 ลูกค้าขอจ่าย 9,500 → ใส่{' '}
+                    <b style={{ color: 'var(--ink)' }}>9,500</b> ไม่ต้องคิดเองว่าต่างกันเท่าไหร่
+                  </p>
+                  <p className="mt-1">
+                    <b style={{ color: 'var(--ink)' }}>ต้องใส่เหตุผลทุกรายการ</b> —
+                    เป็นหลักฐานว่าทำไมเก็บไม่เท่ายอดเดิม และเป็นสิ่งที่ผู้บริหารใช้ตัดสินใจอนุมัติ
+                  </p>
+                </div>
                 {o.adjustments.map((a, idx) => {
                   const st = a.status || ADJUSTMENT_APPROVED;
                   const approved = st === ADJUSTMENT_APPROVED;
                   const rejected = st === ADJUSTMENT_REJECTED;
                   const savedAdj = savedAdjustmentUids.has(a.uid ?? '');
+                  // uid มาตั้งแต่ตอนกดเพิ่มแถว ใช้เป็นกุญแจของตัวที่พิมพ์ค้างไว้ได้
+                  // แถวจากไคลเอนต์รุ่นเก่าที่ไม่มี uid ถอยไปใช้ลำดับแทน
+                  const rowKey = a.uid || `idx-${idx}`;
+                  const adjAmount = Number(a.amount) || 0;
+                  const adjBase = adjustmentBase(idx);
+                  const reasonMissing = adjAmount !== 0 && !(a.reason ?? '').trim();
                   return (
                     <div
                       key={idx}
@@ -2160,21 +2242,43 @@ export function WholesaleDetail({
                           </span>
                         )}
                       </div>
-                      <div className="flex gap-2 flex-wrap">
-                        <input
-                          type="number"
-                          placeholder="จำนวนที่ปรับลด"
-                          aria-label={`จำนวนที่ปรับลดรายการที่ ${idx + 1}`}
-                          value={a.amount}
-                          onChange={(e) => updateAdjustment(idx, 'amount', e.target.value)}
-                          className="field text-xs px-2.5 py-1.5 w-32"
-                        />
-                        <input
-                          placeholder="เหตุผล เช่น ลูกค้าต่อรองราคาหลังส่งของ"
-                          value={a.reason}
-                          onChange={(e) => updateAdjustment(idx, 'reason', e.target.value)}
-                          className="field text-xs px-2.5 py-1.5 flex-1 min-w-0"
-                        />
+                      {/*
+                        ป้ายกำกับอยู่เหนือช่อง ไม่ใช่ใน placeholder (ร้านขอ 8 ธ.ค. 2569).
+
+                        placeholder หายทันทีที่มีตัวเลข ซึ่งก็คือตลอดเวลา เพราะช่องนี้
+                        เกิดมาพร้อมยอดปัจจุบันอยู่แล้ว คนที่เปิดใบเก่าจึงเห็นแค่ตัวเลข
+                        เปล่า ๆ แล้วต้องเดาว่ามันคือราคาใหม่ หรือจำนวนที่ปรับ
+                      */}
+                      <div className="flex gap-2 flex-wrap items-end">
+                        <div className="w-40">
+                          <p className="text-xs font-semibold mb-1" style={{ color: 'var(--ink)' }}>
+                            ราคาใหม่ที่จะเรียกเก็บ
+                          </p>
+                          <input
+                            type="number"
+                            placeholder="ราคาใหม่"
+                            aria-label={`ยอดใหม่ที่จะเรียกเก็บ รายการที่ ${idx + 1}`}
+                            value={newTotalDraft[rowKey] ?? String(round2(adjBase - adjAmount))}
+                            onChange={(e) => updateAdjustmentNewTotal(idx, rowKey, e.target.value)}
+                            className="field text-xs px-2.5 py-1.5 w-full"
+                          />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p
+                            className="text-xs font-semibold mb-1"
+                            style={{ color: reasonMissing ? '#B23A48' : 'var(--ink)' }}
+                          >
+                            เหตุผลที่ปรับ <span style={{ color: '#B23A48' }}>*</span>
+                          </p>
+                          <input
+                            placeholder="เหตุผล เช่น ลูกค้าต่อรองราคาหลังส่งของ"
+                            aria-label={`เหตุผลที่ปรับราคา รายการที่ ${idx + 1}`}
+                            value={a.reason}
+                            onChange={(e) => updateAdjustment(idx, 'reason', e.target.value)}
+                            className="field text-xs px-2.5 py-1.5 w-full"
+                            style={reasonMissing ? { borderColor: '#B23A48' } : undefined}
+                          />
+                        </div>
                         <button
                           onClick={() => removeAdjustment(idx)}
                           aria-label={`ลบรายการปรับราคาที่ ${idx + 1}`}
@@ -2185,6 +2289,33 @@ export function WholesaleDetail({
                           <i className="fa-solid fa-trash"></i>
                         </button>
                       </div>
+                      {/*
+                        พิมพ์แล้วบอกเลยว่าเลขนั้นทำอะไร — เป็นคำ ไม่ใช่เครื่องหมาย.
+
+                        เครื่องหมายลบหน้าตัวเลขอ่านพลาดได้ง่ายในช่องแคบ ๆ ส่วนประโยค
+                        อ่านพลาดไม่ได้ สีตรงกับบรรทัด "ปรับราคา" ในกล่องสรุปยอดข้างล่าง
+                        (แดง = ยอดลด, เขียว = ยอดเพิ่ม) สองที่จะได้ไม่พูดคนละภาษา
+                      */}
+                      {adjAmount !== 0 && (
+                        <p
+                          className="text-xs mt-1.5 font-medium"
+                          style={{ color: adjAmount > 0 ? '#B23A48' : '#4C7A3E' }}
+                        >
+                          <i
+                            className={`fa-solid ${adjAmount > 0 ? 'fa-arrow-down' : 'fa-arrow-up'} mr-1`}
+                          ></i>
+                          จากยอดเดิม {fmt(adjBase)} —{' '}
+                          {adjAmount > 0 ? 'เก็บน้อยลง' : 'เก็บเพิ่มขึ้น'}{' '}
+                          {fmt(Math.abs(adjAmount))} บาท
+                          {!approved && ' (เมื่ออนุมัติแล้ว)'}
+                        </p>
+                      )}
+                      {reasonMissing && (
+                        <p className="text-xs mt-1" style={{ color: '#B23A48' }}>
+                          <i className="fa-solid fa-circle-exclamation mr-1"></i>
+                          ใส่เหตุผลด้วย — บันทึก PO ไม่ได้จนกว่าจะมีเหตุผล
+                        </p>
+                      )}
                       {/* The decision, for whoever holds the same key that approves a
                       below-standard price. A row the server has not seen yet can
                       only be saved first — the alternative is an error nobody
@@ -2240,10 +2371,6 @@ export function WholesaleDetail({
                 >
                   <i className="fa-solid fa-plus"></i>เพิ่มรายการปรับราคา
                 </button>
-                <p className="text-xs mt-2" style={{ color: 'var(--ink-faint)' }}>
-                  ใส่ตัวเลขบวกเพื่อลดยอดเรียกเก็บ ใส่ค่าติดลบหากต้องปรับเพิ่ม (เช่น
-                  เก็บเงินขาดตอนแรก)
-                </p>
               </div>
               <div className="rounded-2xl p-4 mb-5" style={{ background: 'var(--paper)' }}>
                 {hasBreakdown && (

@@ -1844,3 +1844,128 @@ describe('WholesaleDetail — บรรทัดที่ของถูกค�
     expect(screen.getByLabelText('สินค้าที่รับคืน')).toHaveValue('u:b');
   });
 });
+
+/**
+ * ช่อง "ปรับราคา" รับยอดใหม่ที่จะเรียกเก็บ ไม่ใช่ส่วนต่าง (ร้านขอ 8 ธ.ค. 2569).
+ *
+ * ร้านเปิดใบเดิมแล้วจำไม่ได้ว่าช่องนี้คือราคาหลังปรับ หรือจำนวนที่จะปรับ แล้วบอกว่า
+ * "การใส่ยอดส่วนต่างยุ่งยากเกินไป" — ยอดที่ตกลงกับลูกค้าคือยอดใหม่ ส่วนส่วนต่าง
+ * เป็นเลขที่ต้องคิดเอาเองทุกครั้ง ระบบคิดแทนได้ก็ควรคิด
+ *
+ * ฐานข้อมูลยังเก็บเป็นส่วนต่างเหมือนเดิม เพราะการอนุมัติ รายงานรายได้ และรายงาน
+ * รายเดือน อ่านตัวเลขนี้เป็นยอดที่หักออกมาตั้งแต่ 0050 — เทสต์ชุดนี้จึงตรึงทั้ง
+ * สิ่งที่คนเห็น (ยอดใหม่) และสิ่งที่ถูกส่งไปเก็บ (ส่วนต่าง) ว่าตรงกัน
+ */
+describe('WholesaleDetail — ปรับราคาด้วยยอดใหม่', () => {
+  const build = (over: Partial<WsOrder>) => ({ ...order, ...over }) as unknown as WsOrder;
+  // order = 10 x 1,000 = 10,000
+  const adj = (amount: number, over: Record<string, unknown> = {}) =>
+    build({
+      adjustments: [
+        { amount, reason: 'ลูกค้าต่อรอง', date: todayValue(), status: 'อนุมัติแล้ว', ...over },
+      ],
+    } as Partial<WsOrder>);
+  const amountBox = () => screen.getByLabelText('ยอดใหม่ที่จะเรียกเก็บ รายการที่ 1');
+
+  it('บอกให้ใส่ยอดใหม่ และบอกว่าเหตุผลเป็นของบังคับ', () => {
+    render(<WholesaleDetail order={order} canDo={() => true} />);
+    expect(
+      screen.getByText(/ใส่ยอดใหม่ที่จะเรียกเก็บ — ระบบคิดส่วนต่างให้เอง/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/ต้องใส่เหตุผลทุกรายการ/)).toBeInTheDocument();
+  });
+
+  it('รายการที่บันทึกไว้แล้ว ช่องแสดงยอดใหม่ ไม่ใช่ส่วนต่างที่เก็บไว้', () => {
+    // เก็บไว้เป็นส่วนต่าง 500 — คนต้องเห็น 9,500 ซึ่งเป็นยอดที่ตกลงกับลูกค้า
+    render(<WholesaleDetail order={adj(500)} canDo={() => true} />);
+    expect(amountBox()).toHaveValue(9500);
+  });
+
+  it('ยอดที่เก็บเพิ่ม เก็บเป็นส่วนต่างติดลบ แต่ช่องยังแสดงยอดใหม่ตามปกติ', () => {
+    render(<WholesaleDetail order={adj(-500)} canDo={() => true} />);
+    expect(amountBox()).toHaveValue(10500);
+  });
+
+  it('พิมพ์ยอดใหม่ลงไป สิ่งที่ถูกส่งไปเก็บคือส่วนต่าง', async () => {
+    const user = userEvent.setup();
+    const onSaveOrder = vi.fn();
+    render(<WholesaleDetail order={adj(0)} canDo={() => true} onSaveOrder={onSaveOrder} />);
+
+    await user.clear(amountBox());
+    await user.type(amountBox(), '9500');
+    await user.click(screen.getByRole('button', { name: 'บันทึก PO' }));
+
+    expect((onSaveOrder.mock.calls[0][0] as WsOrder).adjustments[0].amount).toBe(500);
+  });
+
+  it('อธิบายผลเป็นคำ พร้อมยอดเดิมที่เทียบมา', () => {
+    render(<WholesaleDetail order={adj(500)} canDo={() => true} />);
+    expect(screen.getByText(/จากยอดเดิม 10,000\.00 — เก็บน้อยลง 500\.00 บาท/)).toBeInTheDocument();
+  });
+
+  it('เก็บเพิ่ม ก็บอกเป็นคำว่าเก็บเพิ่ม ไม่ปล่อยให้อ่านเครื่องหมายเอง', () => {
+    render(<WholesaleDetail order={adj(-500)} canDo={() => true} />);
+    expect(screen.getByText(/เก็บเพิ่มขึ้น 500\.00 บาท/)).toBeInTheDocument();
+  });
+
+  it('แถวที่ยังรออนุมัติ บอกด้วยว่ายอดจะขยับเมื่ออนุมัติแล้ว', () => {
+    render(<WholesaleDetail order={adj(500, { status: 'รออนุมัติ' })} canDo={() => true} />);
+    expect(screen.getByText(/เก็บน้อยลง 500\.00 บาท \(เมื่ออนุมัติแล้ว\)/)).toBeInTheDocument();
+  });
+
+  it('ยอดขยับแต่ไม่มีเหตุผล บันทึก PO ไม่ได้', async () => {
+    const user = userEvent.setup();
+    const onSaveOrder = vi.fn();
+    render(
+      <WholesaleDetail
+        order={adj(500, { reason: '' })}
+        canDo={() => true}
+        onSaveOrder={onSaveOrder}
+      />,
+    );
+
+    expect(
+      screen.getByText(/ใส่เหตุผลด้วย — บันทึก PO ไม่ได้จนกว่าจะมีเหตุผล/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'บันทึก PO' }));
+    expect(onSaveOrder).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/ใส่เหตุผลของการปรับราคาให้ครบทุกรายการก่อนบันทึก/),
+    ).toBeInTheDocument();
+  });
+
+  it('ใส่เหตุผลแล้ว บันทึกได้', async () => {
+    const user = userEvent.setup();
+    const onSaveOrder = vi.fn();
+    render(
+      <WholesaleDetail
+        order={adj(500, { reason: '' })}
+        canDo={() => true}
+        onSaveOrder={onSaveOrder}
+      />,
+    );
+
+    await user.type(
+      screen.getByLabelText('เหตุผลที่ปรับราคา รายการที่ 1'),
+      'ลูกค้าต่อรองหลังส่งของ',
+    );
+    await user.click(screen.getByRole('button', { name: 'บันทึก PO' }));
+    expect(onSaveOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it('แถวเปล่าที่ยอดไม่ขยับ ไม่บังคับเหตุผล — ยังไม่ได้กรอก ไม่ใช่ไม่มีเหตุผล', async () => {
+    const user = userEvent.setup();
+    const onSaveOrder = vi.fn();
+    render(
+      <WholesaleDetail
+        order={adj(0, { reason: '' })}
+        canDo={() => true}
+        onSaveOrder={onSaveOrder}
+      />,
+    );
+
+    expect(screen.queryByText(/ใส่เหตุผลด้วย/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'บันทึก PO' }));
+    expect(onSaveOrder).toHaveBeenCalledTimes(1);
+  });
+});

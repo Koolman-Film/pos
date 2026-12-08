@@ -87,6 +87,12 @@ const MODULES: { name: string; from: number; to: number; dirs: string[] }[] = [
  * `not-a-label`. The genuinely interesting ones are the behavioural divergences.
  */
 const ACCEPTED_ABSENCES: Record<string, string> = {
+  // --- ปรับราคาขายส่ง: กรอกราคาใหม่ ไม่ใช่ส่วนต่าง ---
+  จำนวนที่ปรับลด:
+    'divergence: ร้านขอ 8 ธ.ค. 2569 — "การใส่ยอดส่วนต่างยุ่งยากเกินไป ปรับเป็นใส่ยอดเงินใหม่ที่จะเรียกเก็บดีกว่า". ช่องนี้จึงรับราคาใหม่และให้ระบบคิดส่วนต่างเอง ป้ายกำกับคือ "ราคาใหม่ที่จะเรียกเก็บ" ส่วนที่เก็บลงฐานข้อมูลยังเป็นส่วนต่างเหมือนเดิม',
+  'ใส่ตัวเลขบวกเพื่อลดยอดเรียกเก็บ ใส่ค่าติดลบหากต้องปรับเพิ่ม (เช่น เก็บเงินขาดตอนแรก)':
+    'divergence: เครื่องหมายบวก/ลบไม่ต้องให้คนคิดแล้ว (ร้านขอ 8 ธ.ค. 2569) — คนกรอกราคาใหม่ ระบบบอกผลกลับเป็นคำว่า "จากยอดเดิม X — เก็บน้อยลง/เก็บเพิ่มขึ้น Y บาท"',
+
   // --- pickers that are typed now, so their hints say so ---
   'เลือกลูกค้าจากทะเบียน หรือเพิ่มใหม่...':
     'divergence: the ticket customer picker is a typed search now (ร้านขอ 18 ก.ย. 2569) — the registry runs to hundreds of names — so its placeholder invites typing: "เลือกลูกค้าจากทะเบียน หรือพิมพ์ชื่อ/เบอร์เพื่อค้นหา..."',
