@@ -1476,7 +1476,7 @@ describe('TicketDetail — บันทึกก่อนพิมพ์', () =>
     return print;
   }
 
-  it('แก้ข้อมูลแล้วกดพิมพ์ ระบบบันทึกให้ก่อน', async () => {
+  it('แก้ข้อมูลแล้วกดพิมพ์ ระบบบันทึกให้ก่อน แล้วพิมพ์ในแตะที่สอง', async () => {
     const user = userEvent.setup();
     const print = stubPrint();
     const props = baseProps(makeTicket({ items: [sold] }));
@@ -1487,8 +1487,22 @@ describe('TicketDetail — บันทึกก่อนพิมพ์', () =>
 
     await user.click(screen.getByRole('button', { name: /ใบงานขาย/ }));
     expect(props.saveAction).toHaveBeenCalledTimes(1);
-    // และพิมพ์จริงหลังจากที่บันทึกผ่านแล้ว
-    await waitFor(() => expect(print).toHaveBeenCalled());
+
+    /*
+      แตะแรกบันทึกอย่างเดียว ยังไม่พิมพ์ (ร้านแจ้ง 15 ธ.ค. 2569).
+
+      Safari บน iPhone ทิ้งคำสั่งพิมพ์ที่ตามหลัง `await` ไปเงียบ ๆ การบันทึก
+      แล้วพิมพ์ต่อในแตะเดียวจึงเป็นไปไม่ได้บนมือถือ — ของเดิมคือ "กดแล้วไม่มี
+      อะไรเกิดขึ้น" ตอนนี้บันทึกให้ แล้วบอกให้กดอีกครั้ง
+      (เหตุผลเต็ม: lib/print/userGesture.ts)
+    */
+    expect(await screen.findByText(/กดปุ่มพิมพ์อีกครั้ง/)).toBeInTheDocument();
+    expect(print).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /ใบงานขาย/ }));
+    expect(print).toHaveBeenCalledTimes(1);
+    // ไม่บันทึกซ้ำ — ไม่มีอะไรเปลี่ยนตั้งแต่แตะแรก
+    expect(props.saveAction).toHaveBeenCalledTimes(1);
   });
 
   it('บันทึกไม่ผ่าน = ไม่พิมพ์', async () => {

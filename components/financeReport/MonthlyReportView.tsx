@@ -104,7 +104,10 @@ export function MonthlyReportView({
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [captured, setCaptured] = useState('');
+  const [capturedFor, setCapturedFor] = useState('');
   const fileBase = `รายงานการเงินรายเดือน-${month}`;
+  const captureKey = `${month}|${[...shopIds].sort().join(',')}`;
+  const printReady = captured !== '' && capturedFor === captureKey;
 
   async function capture(): Promise<string> {
     const node = sheetRef.current;
@@ -137,15 +140,26 @@ export function MonthlyReportView({
     ไว้ใน `.print-area` ซึ่งเป็นบล็อกเดียวที่สไตล์พิมพ์ของแอปเปิดให้ — และได้
     สิ่งที่ร้านขอพอดี คือ "แสดงผลเหมือนหน้าเว็บเลย"
   */
+  /*
+    พิมพ์เป็นสองจังหวะ: แตะแรกเตรียมรูป แตะที่สองสั่งพิมพ์.
+
+    การวาดรูปต้อง `await` และพอมี await คั่น Safari บน iPhone ก็ทิ้งคำสั่ง
+    พิมพ์ไปเงียบ ๆ (เหตุผลเต็ม: lib/print/userGesture.ts) แตะที่สองจึงสั่ง
+    `window.print()` ตรง ๆ ในจังหวะที่นิ้วแตะ
+
+    รูปที่เตรียมไว้ไม่ถูกทิ้งหลังพิมพ์ ครั้งต่อไปจึงเหลือแตะเดียว และจะถูกเตรียม
+    ใหม่เมื่อเปลี่ยนเดือนหรือเปลี่ยนสาขา (`capturedFor`)
+  */
   async function printSheet() {
+    if (printReady) {
+      window.print();
+      return;
+    }
     setBusy('print');
     setErr('');
     try {
       setCaptured(await capture());
-      // รอให้ <img> เข้า DOM ก่อน ไม่งั้นหน้าต่างพิมพ์เปิดมาบนใบเปล่า
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      window.print();
-      setCaptured('');
+      setCapturedFor(captureKey);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'เตรียมไฟล์พิมพ์ไม่สำเร็จ');
     } finally {
@@ -414,7 +428,7 @@ export function MonthlyReportView({
             className="btn-outline text-xs px-3 py-2 rounded-lg font-semibold"
           >
             <i className="fa-solid fa-file-pdf mr-1.5" style={{ color: '#C0392B' }} />
-            {busy === 'print' ? 'กำลังเตรียม…' : 'พิมพ์ / PDF'}
+            {busy === 'print' ? 'กำลังเตรียม…' : printReady ? 'พิมพ์เลย' : 'พิมพ์ / PDF'}
           </button>
         </div>
       </div>
@@ -744,7 +758,7 @@ export function MonthlyReportView({
         ใบที่พิมพ์ออกไปจริง — รูปของแผ่นข้างบน อยู่ใน .print-area ซึ่งซ่อนบนจอ
         และเป็นบล็อกเดียวที่สไตล์พิมพ์ของแอปแสดงให้
       */}
-      {captured && (
+      {printReady && (
         <div className="print-area print-capture">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={captured} alt={`รายงานการเงินรายเดือน ${month}`} />

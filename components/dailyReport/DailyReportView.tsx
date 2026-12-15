@@ -74,7 +74,10 @@ export function DailyReportView({
   const sheetRef = useRef<HTMLDivElement>(null);
   const [capturing, setCapturing] = useState(false);
   const [captured, setCaptured] = useState('');
+  const [capturedFor, setCapturedFor] = useState('');
   const [captureError, setCaptureError] = useState('');
+  const captureKey = `${report.day}|${scopeName}`;
+  const printReady = captured !== '' && capturedFor === captureKey;
 
   async function capture(): Promise<string> {
     const node = sheetRef.current;
@@ -102,16 +105,28 @@ export function DailyReportView({
     }
   }
 
+  /*
+    พิมพ์เป็นสองจังหวะ: แตะแรกเตรียมรูป แตะที่สองสั่งพิมพ์.
+
+    ใบพิมพ์ของรายงานนี้คือ "รูปของหน้าจอ" ซึ่งต้องวาดก่อน และการวาดนั้นต้อง
+    `await` — พอมี await คั่น Safari บน iPhone ก็ทิ้งคำสั่งพิมพ์ไปเงียบ ๆ
+    (เหตุผลเต็ม: lib/print/userGesture.ts) จึงแยกให้แตะแรกเตรียมรูปไว้ แล้ว
+    เปลี่ยนปุ่มเป็น "พิมพ์เลย" ซึ่งสั่งพิมพ์ตรง ๆ ในจังหวะที่นิ้วแตะ
+
+    รูปที่เตรียมไว้ไม่ถูกทิ้งหลังพิมพ์ ครั้งต่อไปจึงเหลือแตะเดียว และจะถูกเตรียม
+    ใหม่เมื่อเปลี่ยนวันหรือเปลี่ยนสาขา (`capturedFor`)
+  */
   async function printImage() {
+    if (printReady) {
+      window.print();
+      return;
+    }
     setCapturing(true);
     setCaptureError('');
     try {
       const dataUrl = await capture();
       setCaptured(dataUrl);
-      // รอให้ <img> เข้า DOM ก่อน ไม่งั้นหน้าต่างพิมพ์เปิดมาบนใบเปล่า
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      window.print();
-      setCaptured('');
+      setCapturedFor(captureKey);
     } catch (e) {
       setCaptureError(e instanceof Error ? e.message : 'เตรียมไฟล์พิมพ์ไม่สำเร็จ');
     } finally {
@@ -180,7 +195,8 @@ export function DailyReportView({
             className="btn-outline text-xs px-3 py-2 rounded-lg font-medium"
             style={{ opacity: capturing ? 0.6 : 1 }}
           >
-            <i className="fa-solid fa-file-pdf mr-1.5" style={{ color: '#C0392B' }}></i>พิมพ์ / PDF
+            <i className="fa-solid fa-file-pdf mr-1.5" style={{ color: '#C0392B' }}></i>
+            {capturing ? 'กำลังเตรียม…' : printReady ? 'พิมพ์เลย' : 'พิมพ์ / PDF'}
           </button>
         </div>
       </div>
@@ -560,7 +576,7 @@ export function DailyReportView({
         โดยไม่ผ่านปุ่ม — หน้ากระดาษเปล่าคือสิ่งที่แย่กว่าตารางที่อ่านยาก
       */}
       {mounted &&
-        captured &&
+        printReady &&
         createPortal(
           <div className="print-area print-capture">
             {/* eslint-disable-next-line @next/next/no-img-element --
@@ -571,7 +587,7 @@ export function DailyReportView({
           document.body,
         )}
       {mounted &&
-        !captured &&
+        !printReady &&
         createPortal(
           <div className="print-area">
             <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 2px' }}>

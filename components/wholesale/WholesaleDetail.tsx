@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ThaiDateInput } from '@/components/ui/ThaiDateInput';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 
 import { ProductPicker, type ProductOption } from '@/components/ui/ProductPicker';
 import { SavedToast } from '@/components/ui/SavedToast';
@@ -362,13 +362,28 @@ export function WholesaleDetail({
     IS the return.
   */
   const [printMode, setPrintMode] = useState<WsPrintMode>(null);
+  /*
+    บันทึกการจัดส่งเสร็จแล้ว รอกดพิมพ์ใบส่งของ (ร้านแจ้ง 15 ธ.ค. 2569).
+
+    การบันทึกรอบจัดส่งต้อง `await` เซิร์ฟเวอร์ก่อน และ Safari บน iPhone ทิ้ง
+    คำสั่งพิมพ์ที่ตามหลัง await ไปเงียบ ๆ (เหตุผลเต็ม: lib/print/userGesture.ts)
+    จึงเปลี่ยนเป็นบอกให้กด "ใบส่งของ" อีกครั้ง — และธงนี้ทำให้การกดครั้งนั้น
+    พิมพ์เลย ไม่ใช่เปิดกล่องบันทึกการจัดส่งซ้ำ ซึ่งเป็นสิ่งที่จะเกิดเมื่อยัง
+    ส่งไม่ครบ
+  */
+  const [deliveryIssued, setDeliveryIssued] = useState(false);
 
   const isDirty = JSON.stringify(o) !== JSON.stringify(order);
   useUnsavedChangesGuard(isDirty, 'มีข้อมูลใน PO นี้ที่ยังไม่ได้บันทึก');
 
+  /*
+    วาดใบที่จะพิมพ์ด้วย `flushSync` แล้วสั่งพิมพ์ในจังหวะเดียวกับนิ้วที่แตะ
+    ไม่ใช่ `setTimeout` — บน iPhone คำสั่งที่หลุดจังหวะจะถูกทิ้งเงียบ ๆ
+    (เหตุผลเต็ม: lib/print/userGesture.ts)
+  */
   function doPrint(mode: Exclude<WsPrintMode, null>) {
-    setPrintMode(mode);
-    setTimeout(() => window.print(), 50);
+    flushSync(() => setPrintMode(mode));
+    window.print();
   }
 
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -1223,6 +1238,11 @@ export function WholesaleDetail({
       document prints only once the server has accepted it. Re-printing a
       delivery note for a PO already sent asks for nothing.
     */
+    if (mode === 'delivery' && deliveryIssued) {
+      setDeliveryIssued(false);
+      doPrint('delivery');
+      return;
+    }
     if (mode === 'delivery' && stillOwed && (onSaveDelivery || onRecordDelivery)) {
       setDeliveryError('');
       setDeliveryPanel({
@@ -1329,7 +1349,8 @@ export function WholesaleDetail({
         status: fullyDelivered(o.items, deliveries) ? 'จัดส่งแล้ว' : o.status,
       });
       setDeliveryPanel(null);
-      doPrint('delivery');
+      setDeliveryIssued(true);
+      setSaved('บันทึกการจัดส่งแล้ว — กด "ใบส่งของ" อีกครั้งเพื่อพิมพ์');
     } catch (err) {
       await discardAttachments('wholesale-attachments', paths);
       setDeliveryError(err instanceof Error ? err.message : 'อัปโหลดไฟล์ไม่สำเร็จ');

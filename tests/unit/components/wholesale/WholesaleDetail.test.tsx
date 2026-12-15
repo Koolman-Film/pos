@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 // WholesaleList navigates with useRouter(); jsdom has no app-router context.
@@ -466,6 +466,43 @@ describe('WholesaleDetail — เอกสารขายส่ง', () => {
       'นิ่มซี่เส็ง NMS123456',
       [`cm/${saved.id}/slip.jpg`],
     );
+  });
+
+  /*
+    บันทึกการจัดส่งแล้ว ต้องกด "ใบส่งของ" อีกครั้งถึงจะพิมพ์ (ร้านแจ้ง 15 ธ.ค. 2569).
+
+    การบันทึกรอบจัดส่งต้อง \`await\` เซิร์ฟเวอร์ และ Safari บน iPhone ทิ้งคำสั่ง
+    พิมพ์ที่ตามหลัง await ไปเงียบ ๆ — ของเดิมบนมือถือคือ "บันทึกแล้วแต่ใบส่งของ
+    ไม่ออก" (เหตุผลเต็ม: lib/print/userGesture.ts)
+  */
+  it('บันทึกการจัดส่งแล้วยังไม่พิมพ์ — กด ใบส่งของ อีกครั้งถึงพิมพ์', async () => {
+    const user = userEvent.setup();
+    const print = vi.fn();
+    Object.defineProperty(window, 'print', { value: print, writable: true });
+    const onRecordDelivery = vi.fn(async () => ({ ok: true }));
+    render(
+      <WholesaleDetail
+        order={{ ...saved, shop: 'cm' } as unknown as WsOrder}
+        canDo={() => true}
+        onRecordDelivery={onRecordDelivery}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: /ใบส่งของ/ }));
+    await user.type(screen.getByLabelText(/ขนส่ง \/ เลขพัสดุ \/ ผู้รับ/), 'นิ่มซี่เส็ง NMS123456');
+    await user.upload(
+      screen.getByLabelText(/แนบหลักฐาน/),
+      new File(['x'], 'slip.jpg', { type: 'image/jpeg' }),
+    );
+    await user.click(screen.getByRole('button', { name: /บันทึกการจัดส่ง/ }));
+
+    await waitFor(() => expect(onRecordDelivery).toHaveBeenCalledTimes(1));
+    expect(print).not.toHaveBeenCalled();
+    expect(await screen.findByText(/กด "ใบส่งของ" อีกครั้งเพื่อพิมพ์/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /ใบส่งของ/ }));
+    expect(print).toHaveBeenCalledTimes(1);
+    // ไม่บันทึกรอบจัดส่งซ้ำ — แตะที่สองคือการพิมพ์อย่างเดียว
+    expect(onRecordDelivery).toHaveBeenCalledTimes(1);
   });
 
   it('does NOT re-date a delivery that already happened', async () => {

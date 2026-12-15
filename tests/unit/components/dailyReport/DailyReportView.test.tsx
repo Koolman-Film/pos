@@ -290,16 +290,28 @@ describe('DailyReportView — บันทึกเป็นรูป และ�
     expect(capture.toPng.mock.calls[0][1]).toMatchObject({ backgroundColor: '#ffffff' });
   });
 
-  it('กดพิมพ์ แล้วใบที่พิมพ์คือรูปนั้น ไม่ใช่ตารางอีกชุด', async () => {
+  /*
+    สองจังหวะ: แตะแรกเตรียมรูป แตะที่สองสั่งพิมพ์ (ร้านแจ้ง 15 ธ.ค. 2569).
+
+    การวาดรูปต้อง `await` และ Safari บน iPhone ทิ้งคำสั่งพิมพ์ที่ตามหลัง
+    `await` ไปเงียบ ๆ — ของเดิมจึงกดแล้วไม่มีอะไรเกิดขึ้นบนมือถือ
+    (เหตุผลเต็ม: lib/print/userGesture.ts)
+  */
+  it('แตะแรกเตรียมรูป แตะที่สองพิมพ์ทันที และใบที่พิมพ์คือรูปนั้น', async () => {
     const user = userEvent.setup();
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});
     try {
       renderView();
       await user.click(screen.getByRole('button', { name: /พิมพ์ \/ PDF/ }));
-      // รอให้รูปเข้า DOM ก่อนเปิดหน้าต่างพิมพ์ — ตัวจริงรอสองเฟรม ไม่งั้นหน้าต่าง
-      // พิมพ์เปิดมาบนใบเปล่า
-      await vi.waitFor(() => expect(print).toHaveBeenCalled());
-      expect(capture.toPng).toHaveBeenCalled();
+      await vi.waitFor(() => expect(capture.toPng).toHaveBeenCalledTimes(1));
+      // ยังไม่สั่งพิมพ์ — จังหวะที่นิ้วแตะหมดไปกับการรอวาดรูปแล้ว
+      expect(print).not.toHaveBeenCalled();
+
+      await user.click(await screen.findByRole('button', { name: /พิมพ์เลย/ }));
+      expect(print).toHaveBeenCalledTimes(1);
+      // ไม่วาดใหม่ — รูปที่เตรียมไว้ยังใช้ได้
+      expect(capture.toPng).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('.print-area.print-capture img')).toBeTruthy();
     } finally {
       print.mockRestore();
     }

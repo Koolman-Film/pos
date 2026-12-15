@@ -22,7 +22,9 @@ import {
 } from '@/lib/domain/payAccount';
 import { missingStockCut, reworkTicked, techOpenWhileLocked } from '@/lib/domain/techQty';
 import { ticketsHref } from '@/lib/browser/ticketFilter';
+import { flushSync } from 'react-dom';
 import { fitPrintPages } from '@/lib/print/fitToPage';
+import { PRINT_AGAIN } from '@/lib/print/userGesture';
 
 import { PrintJobSheet, TAX_DOC_TYPE, docPrefixFor, type PrintMode } from './PrintJobSheet';
 import { serializeTicket } from './serialize';
@@ -798,7 +800,14 @@ export function TicketDetail({
    */
   async function issueDocument() {
     // เอกสารการเงินต้องตรงกับสิ่งที่ระบบเก็บไว้ ไม่ใช่สิ่งที่ยังอยู่แค่บนหน้าจอ
-    if (!(await saveBeforePrint())) return;
+    const snapshot = JSON.stringify(formOwned(t));
+    if (!locked && isDirty && savedForPrint !== snapshot) {
+      if (await save()) {
+        setSavedForPrint(snapshot);
+        setSaved(PRINT_AGAIN);
+      }
+      return;
+    }
     void documentAction?.({
       ticketId: t.id,
       docType,
@@ -825,26 +834,50 @@ export function TicketDetail({
     อยู่แล้ว ไม่มีใครอยากได้เอกสารของงานที่ไม่มีอยู่
 
     บันทึกไม่ผ่าน = ไม่พิมพ์ แถบแดงที่ `save()` ขึ้นไว้คือคำอธิบาย
+
+    บน iPhone บันทึกแล้วพิมพ์ต่อในแตะเดียวไม่ได้ (ดู `printNow` ข้างล่าง) จึง
+    บันทึกให้ก่อนแล้วบอกให้แตะอีกครั้ง กฎยังเหมือนเดิมทุกอย่าง คือไม่มีทาง
+    ได้กระดาษของงานที่ระบบยังไม่มี เพียงแต่แยกเป็นสองแตะ
   */
-  async function saveBeforePrint(): Promise<boolean> {
-    if (locked || !isDirty) return true;
-    return save();
-  }
+  /*
+    สแนปช็อตของใบงาน ณ ตอนที่บันทึกให้เพราะจะพิมพ์.
+
+    ไม่พึ่ง `isDirty` กลับเป็น false เอง เพราะนั่นต้องรอ `router.refresh()`
+    วิ่งกลับมาก่อน และถ้าเซิร์ฟเวอร์คืนค่าที่ต่างจากร่างแม้นิดเดียว ใบนั้นก็จะ
+    พิมพ์ไม่ออกตลอดกาล เทียบกับสแนปช็อตตรง ๆ แทน: แตะที่สองพิมพ์ได้ทันทีถ้า
+    ไม่มีอะไรเปลี่ยนตั้งแต่บันทึก และถ้าแก้อะไรต่อ ก็กลับไปบันทึกก่อนอีกรอบ
+  */
+  const [savedForPrint, setSavedForPrint] = useState<string | null>(null);
 
   async function doPrint(mode: PrintMode) {
-    if (!(await saveBeforePrint())) return;
-    printNow(mode);
+    const snapshot = JSON.stringify(formOwned(t));
+    if (locked || !isDirty || savedForPrint === snapshot) {
+      printNow(mode);
+      return;
+    }
+    if (await save()) {
+      setSavedForPrint(snapshot);
+      setSaved(PRINT_AGAIN);
+    }
   }
 
+  /*
+    สั่งพิมพ์ — ต้องเกิดในจังหวะเดียวกับนิ้วที่แตะ (ร้านแจ้ง 15 ธ.ค. 2569).
+
+    เดิมที่นี่เป็น `setTimeout(…, 50)` เพื่อรอให้ React วาดใบเสร็จ
+    ก่อนวัดหน้ากระดาษ บนคอมพิวเตอร์ใช้ได้ แต่บน iPhone ไม่: Safari บน iOS ยอมเปิด
+    หน้าต่างพิมพ์เฉพาะตอนที่ `window.print()` ถูกเรียก "ในจังหวะเดียวกับนิ้วที่แตะ"
+    ถ้ามี `await` หรือ `setTimeout` คั่นก่อน มันทิ้งคำสั่งนั้นไปเงียบ Ɔ ไม่มีกล่อง
+    ไม่มี error
+
+    `flushSync` วาดใบที่จะพิมพ์ให้เสร็จเดี๋ยวนั้น จึงวัดหน้ากระดาษได้ถูกใบ
+    และสั่งพิมพ์ได้ในจังหวะเดิม — ไม่ต้องเดาเวลา และไม่หลุดจังหวะของ iOS
+  */
   function printNow(mode: PrintMode) {
-    setPrintMode(mode);
-    setTimeout(() => {
-      // Shrink any page that would spill onto a second sheet, then print. The
-      // 50ms is the sheet's render; the measurement has to come after it and
-      // before the dialog, which is why both live here.
-      fitPrintPages();
-      window.print();
-    }, 50);
+    flushSync(() => setPrintMode(mode));
+    // Shrink any page that would spill onto a second sheet, then print.
+    fitPrintPages();
+    window.print();
   }
 
   /** @returns บันทึกสำเร็จไหม — คนเรียกบางคนต้องรู้ก่อนจะทำขั้นต่อไป (เช่นการพิมพ์) */

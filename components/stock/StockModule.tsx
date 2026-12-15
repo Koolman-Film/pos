@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 
 import { ManagedDropdown } from '@/components/ui/ManagedDropdown';
 import { MultiSelectFilter } from '@/components/ui/MultiSelectFilter';
@@ -530,19 +530,20 @@ export function StockModule({
   /*
     พิมพ์ทีละใบ — หน้านี้มีสองอย่างที่พิมพ์ได้ แต่มี `.print-area` ได้ใบเดียว.
 
-    ตั้งค่าว่าจะพิมพ์อะไรก่อน แล้วค่อยสั่งพิมพ์ในรอบถัดไป ไม่ใช่สั่งทันที —
-    `window.print()` อ่านหน้าจอ ณ วินาทีที่ถูกเรียก ถ้าเรียกก่อน React วาดเสร็จ
-    กระดาษจะออกมาเป็นของเดิม
+    ตั้งค่าว่าจะพิมพ์อะไรก่อน แล้วค่อยสั่งพิมพ์ — `window.print()` อ่านหน้าจอ
+    ณ วินาทีที่ถูกเรียก ถ้าเรียกก่อน React วาดเสร็จ กระดาษจะออกมาเป็นของเดิม
+
+    เคยรอด้วย `useEffect` + `requestAnimationFrame` ซึ่งวาดทันเหมือนกัน แต่บน
+    iPhone แล้วไม่มีอะไรเกิดขึ้นเลย เพราะคำสั่งพิมพ์หลุดจากจังหวะที่นิ้วแตะไป
+    แล้ว `flushSync` วาดเสร็จเดี๋ยวนั้น จึงสั่งพิมพ์ต่อได้ในจังหวะเดิม
+    (เหตุผลเต็ม: lib/print/userGesture.ts)
   */
   const [printing, setPrinting] = useState<'list' | 'report' | null>(null);
-  useEffect(() => {
-    if (!printing) return;
-    const id = requestAnimationFrame(() => {
-      window.print();
-      setPrinting(null);
-    });
-    return () => cancelAnimationFrame(id);
-  }, [printing]);
+  function printSheet(which: 'list' | 'report') {
+    flushSync(() => setPrinting(which));
+    window.print();
+    setPrinting(null);
+  }
   const isAddStockDirty = panel === 'add' && addStockDirty;
   const isAdjustDirty = panel === 'adjust' && JSON.stringify(adj) !== JSON.stringify(blankAdjust());
   useUnsavedChangesGuard(
@@ -1310,7 +1311,7 @@ export function StockModule({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPrinting('report')}
+                    onClick={() => printSheet('report')}
                     className="text-xs px-2.5 py-1.5 rounded-lg font-semibold"
                     style={{ border: '1.5px solid var(--line)', color: '#B23A48' }}
                   >
