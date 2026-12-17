@@ -1,12 +1,21 @@
 'use client';
 
+import Link from 'next/link';
+
 import { ThaiDateInput } from '@/components/ui/ThaiDateInput';
 import { fmt } from '@/lib/domain/format';
 import { LEGACY_METHOD_SUFFIX } from '@/lib/domain/payAccount';
 
 import { finnixDue, ticketFinnixTotal } from '@/lib/domain/finnixShare';
 import { countMissingEvidence, missingEvidence } from '@/lib/domain/paymentEvidence';
-import { FINNIX_OWNER, accountForLabel, ownerOf, type PayAccount } from '@/lib/domain/payAccount';
+import {
+  FINNIX_OWNER,
+  accountForLabel,
+  hasFinnixAccount,
+  namedFinnixButBranchOwned,
+  ownerOf,
+  type PayAccount,
+} from '@/lib/domain/payAccount';
 
 import { AttachmentField } from '@/components/ui/AttachmentField';
 
@@ -79,6 +88,32 @@ export function PaymentsSection({
         )
       : 0;
   const owedToFinnix = finnixDue(soldForFinnix, intoFinnix);
+
+  /*
+    ศูนย์ที่แปลว่า "ไม่รู้" ไม่ควรหน้าตาเหมือนศูนย์ที่แปลว่า "ยังไม่เข้า"
+    (ร้านแจ้ง 17 ธ.ค. 2569).
+
+    ร้านจ่ายเข้า "เงิน FINNIX - Kbank" 3,000 แต่ใบงานขึ้นว่าเข้าบัญชีของ Finnix
+    แล้ว 0.00 และเหลือต้องจ่ายคืนเต็มจำนวน — ถูกตามกติกา เพราะระบบอ่านจาก
+    "เงินในบัญชีนี้เป็นของ" ที่ตั้งไว้ในการจัดการเงิน ไม่ได้อ่านจากชื่อบัญชี
+    (0069 ตั้งใจไม่เดาจากชื่อ) แต่บนหน้าจอมันดูเหมือนระบบคิดเลขผิด
+
+    บรรทัดนี้ไม่เปลี่ยนตัวเลขใด ๆ มันบอกว่าทำไมตัวเลขถึงเป็นแบบนั้น และต้องไป
+    แก้ที่ไหน
+  */
+  const unmarkedFinnixAccount = payAccounts
+    ? (t.payments
+        .map((p) => accountForLabel(payAccounts, shop, p.method))
+        .find((a) => namedFinnixButBranchOwned(a))?.name ?? null)
+    : null;
+  const finnixSetupHint =
+    soldForFinnix <= 0.005 || !payAccounts
+      ? null
+      : unmarkedFinnixAccount
+        ? `แหล่งเงิน "${unmarkedFinnixAccount}" ยังตั้งเป็นเงินของสาขา เงินที่เข้าบัญชีนี้จึงไม่ถูกนับว่าเข้า Finnix`
+        : hasFinnixAccount(payAccounts, shop)
+          ? null
+          : 'สาขานี้ยังไม่ได้ตั้งว่าแหล่งเงินไหนเป็นบัญชีของ Finnix ยอดนี้จึงเป็น 0 เสมอ';
 
   // The heading lives in the FormSection wrapper — see detail/FormSection.tsx.
   return (
@@ -246,6 +281,21 @@ export function PaymentsSection({
             </span>
             <span>{fmt(Math.abs(owedToFinnix))}</span>
           </div>
+          {finnixSetupHint && (
+            <p
+              className="mt-1.5 pt-1.5 flex items-start gap-1.5"
+              style={{ borderTop: '1px solid var(--line)', color: '#8A5A12' }}
+            >
+              <i className="fa-solid fa-circle-info mt-0.5"></i>
+              <span>
+                {finnixSetupHint} — แก้ได้ที่{' '}
+                <Link href="/money" className="underline font-semibold">
+                  การจัดการเงิน/บัญชี
+                </Link>{' '}
+                ช่อง &quot;เงินในบัญชีนี้เป็นของ&quot;
+              </span>
+            </p>
+          )}
         </div>
       )}
       {missing > 0 && (

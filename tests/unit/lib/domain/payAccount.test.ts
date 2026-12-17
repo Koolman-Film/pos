@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 
 import {
   defaultPayMethod,
+  hasFinnixAccount,
+  namedFinnixButBranchOwned,
   nonPayableReason,
   payableAccounts,
   payAccountLine,
@@ -79,5 +81,57 @@ describe('defaultPayMethod', () => {
 
   it('leaves it empty for a branch with no accounts, rather than inventing a word', () => {
     expect(defaultPayMethod(accounts, 'cm')).toBe('');
+  });
+});
+
+/**
+ * "เข้าบัญชีของ Finnix แล้ว 0.00" ตอบได้สองเรื่องที่ต่างกันมาก (ร้านแจ้ง 17 ธ.ค. 2569).
+ *
+ * ร้านจ่ายเข้า "เงิน FINNIX - Kbank" แล้วใบงานยังขึ้นว่า 0.00 — ถูกตามกติกา
+ * เพราะระบบอ่านจาก "เงินในบัญชีนี้เป็นของ" ไม่ได้อ่านจากชื่อบัญชี (0069 ตั้งใจ
+ * ไม่เดาจากชื่อ) แต่ศูนย์ที่แปลว่า "ยังไม่มีใครตั้งค่า" หน้าตาเหมือนศูนย์ที่
+ * แปลว่า "เงินยังไม่เข้า" ทุกประการ — สองฟังก์ชันนี้คือตัวแยกสองกรณีนั้น
+ */
+describe('hasFinnixAccount', () => {
+  const accounts = [
+    acc({ id: 1, shop: 'cm', name: 'เงินสดหน้าร้าน', kind: 'cash', accountNo: '' }),
+    acc({ id: 2, shop: 'cm', name: 'เงิน FINNIX - Kbank' }),
+    acc({ id: 3, shop: 'lp', name: 'บัญชี Finnix ลำพูน', owner: 'Finnix' }),
+  ];
+
+  it('บัญชีชื่อมีคำว่า FINNIX แต่ยังไม่ได้ตั้งเจ้าของ = สาขานี้ยังไม่มีบัญชี Finnix', () => {
+    expect(hasFinnixAccount(accounts, 'cm')).toBe(false);
+  });
+
+  it('ตั้งเจ้าของเป็น Finnix แล้ว จึงนับว่ามี', () => {
+    expect(hasFinnixAccount(accounts, 'lp')).toBe(true);
+  });
+
+  it('ดูเฉพาะสาขาที่ถาม — บัญชี Finnix ของอีกสาขาไม่นับให้สาขานี้', () => {
+    expect(hasFinnixAccount(accounts, 'py')).toBe(false);
+  });
+});
+
+describe('namedFinnixButBranchOwned', () => {
+  it('ชื่อบอกว่า Finnix แต่เจ้าของยังเป็นสาขา — คือกรณีที่ร้านเจอ', () => {
+    expect(namedFinnixButBranchOwned(acc({ name: 'เงิน FINNIX - Kbank' }))).toBe(true);
+  });
+
+  it('ไม่สนตัวพิมพ์เล็กใหญ่', () => {
+    expect(namedFinnixButBranchOwned(acc({ name: 'บัญชี finnix' }))).toBe(true);
+  });
+
+  it('ตั้งเจ้าของถูกแล้ว ไม่ต้องเตือน', () => {
+    expect(namedFinnixButBranchOwned(acc({ name: 'เงิน FINNIX - Kbank', owner: 'Finnix' }))).toBe(
+      false,
+    );
+  });
+
+  it('บัญชีสาขาธรรมดา ไม่ใช่เรื่องที่ต้องเตือน', () => {
+    expect(namedFinnixButBranchOwned(acc({ name: 'บัญชีธนาคารสาขา' }))).toBe(false);
+  });
+
+  it('ไม่มีบัญชีที่ตรงกับแหล่งเงินที่กรอกไว้ — เงียบไว้ ไม่เดาแทน', () => {
+    expect(namedFinnixButBranchOwned(null)).toBe(false);
   });
 });

@@ -122,3 +122,32 @@ export function defaultPayMethod(accounts: PayAccount[], shop: string): string {
  * for new money thinking it is one of the branch's accounts.
  */
 export const LEGACY_METHOD_SUFFIX = ' (ชื่อเดิม)';
+
+/**
+ * สาขานี้ตั้งบัญชีของ Finnix ไว้แล้วหรือยัง.
+ *
+ * ต่างจาก "ยังไม่มีเงินเข้าบัญชี Finnix" คนละเรื่องกัน: ถ้ายังไม่เคยมีใครตอบว่า
+ * บัญชีไหนเป็นของ Finnix ยอด "เข้าบัญชีของ Finnix แล้ว" ไม่ใช่การวัด มันคือ
+ * คำถามที่ยังไม่มีคำตอบ — และศูนย์ที่แปลว่า "ไม่รู้" หน้าตาเหมือนศูนย์ที่แปลว่า
+ * "ยังไม่เข้า" ทุกประการ
+ */
+export function hasFinnixAccount(accounts: PayAccount[], shop: string): boolean {
+  return accounts.some((a) => a.shop === shop && ownerOf(a) === FINNIX_OWNER);
+}
+
+/**
+ * บัญชีที่ชื่อบอกว่าเป็นของ Finnix แต่ยังตั้งเป็นเงินของสาขา.
+ *
+ * 0069 ตั้งใจไม่เดาจากชื่อ เพราะบัญชีของสาขาที่บังเอิญมีคำว่า FINNIX อยู่ใน
+ * ชื่อจะถูกเดาผิดทันที — และการเดาผิดตรงนั้นแปลว่ารายได้ของสาขาหายไป
+ *
+ * แต่การเดาเพื่อ "ถาม" ไม่ใช่การเดาเพื่อ "คิดเลข": ที่นี่ไม่มีบาทไหนถูกนับ
+ * เพิ่มหรือลด มันแค่ชี้ให้ดูว่าอาจลืมตั้งค่า ซึ่งเป็นสิ่งที่เกิดจริง
+ * (ร้านแจ้ง 17 ธ.ค. 2569: จ่ายเข้า "เงิน FINNIX - Kbank" 3,000 แต่ใบงานยังขึ้น
+ * ว่าเข้าบัญชีของ Finnix แล้ว 0.00)
+ */
+export function namedFinnixButBranchOwned(
+  a: Pick<PayAccount, 'name' | 'owner'> | null | undefined,
+): boolean {
+  return !!a && ownerOf(a) !== FINNIX_OWNER && /finnix/i.test(a.name);
+}
