@@ -87,9 +87,20 @@ export function ticketRevenueKind(items: ItemShare[], formAnswer?: string): 'ร
   return priced.every((i) => branchShare(i) <= 0.005) ? 'รับแทน' : 'รายได้';
 }
 
-export function serializeTicket(t: Ticket, isNew: boolean): TicketSavePayload {
-  const extras: Record<string, unknown> = { ...t.extras };
-  extras.__meta = {
+/**
+ * ครึ่งของ `extras` ที่หน้าจอไม่เคยเห็น — หมายเหตุ ผู้บันทึก ของแถม รูป QC.
+ *
+ * ตัวโหลด (app/(app)/tickets/data.ts) แกะ `__meta` ออกจาก `extras` แล้วกระจาย
+ * เป็นฟิลด์ของ `Ticket` ดังนั้น `t.extras` บนหน้าจอ**ไม่มี `__meta` อยู่เลย`
+ * ใครก็ตามที่เขียน `extras` กลับลงฐานข้อมูล ต้องประกอบ `__meta` กลับเข้าไปเอง
+ * ไม่งั้นข้อมูลครึ่งนั้นหายทั้งก้อน (ร้านแจ้ง 22 ธ.ค. 2569 — ใบ JT-CM-00233
+ * หมายเหตุหายไปเองโดยไม่มีใครลบ)
+ *
+ * แยกออกมาเป็นฟังก์ชันเพื่อให้มีที่เดียว: ทางบันทึกแบบแคบ (ข้อมูลเพิ่มเติม,
+ * วันนัด) เรียกตัวนี้ได้โดยไม่ต้อง serialize ทั้งใบ
+ */
+export function ticketMeta(t: Ticket): Record<string, unknown> {
+  return {
     notes: t.notes ?? '',
     // Blank entries are dropped rather than stored as '': a category the user
     // typed in and then cleared should leave nothing behind.
@@ -104,6 +115,15 @@ export function serializeTicket(t: Ticket, isNew: boolean): TicketSavePayload {
     installConfirmed: !!t.installConfirmed,
     installConfirmedAt: t.installConfirmedAt ?? '',
   };
+}
+
+/** `extras` ที่พร้อมเขียนลงฐานข้อมูล — ของบนหน้าจอ บวก `__meta` ที่ซ่อนอยู่. */
+export function extrasForSave(t: Ticket, extras?: Ticket['extras']): Record<string, unknown> {
+  return { ...(extras ?? t.extras ?? {}), __meta: ticketMeta(t) };
+}
+
+export function serializeTicket(t: Ticket, isNew: boolean): TicketSavePayload {
+  const extras = extrasForSave(t);
 
   return {
     id: t.id,

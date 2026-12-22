@@ -313,10 +313,12 @@ describe('TicketDetail — ใบงานที่ปิดงานแล้�
     expect(screen.queryByRole('button', { name: /^บันทึกใบงาน/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /บันทึกข้อมูลเพิ่มเติม/ }));
 
+    // `__meta` รวมอยู่ด้วยเสมอ — ถ้าไม่ส่ง หมายเหตุ/ของแถม/QC ในฐานข้อมูล
+    // จะถูกเขียนทับหายทั้งก้อน (ดู ExtrasMetaPreserved.test.tsx)
     await vi.waitFor(() =>
       expect(p.extrasAction).toHaveBeenCalledWith({
         ticketId: 'JT-CM-00214',
-        extras: { Service: { checked: true } },
+        extras: expect.objectContaining({ Service: { checked: true } }),
       }),
     );
   });

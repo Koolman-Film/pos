@@ -27,7 +27,7 @@ import { fitPrintPages } from '@/lib/print/fitToPage';
 import { PRINT_AGAIN } from '@/lib/print/userGesture';
 
 import { PrintJobSheet, TAX_DOC_TYPE, docPrefixFor, type PrintMode } from './PrintJobSheet';
-import { serializeTicket } from './serialize';
+import { extrasForSave, serializeTicket } from './serialize';
 import { findProductStock } from './serviceForm';
 import { ExtrasSection } from './detail/ExtrasSection';
 import { EXPIRY_WARNING_DAYS, InsuranceSection, daysLeft } from './detail/InsuranceSection';
@@ -390,7 +390,8 @@ export function TicketDetail({
     setSavingExtras(true);
     const result = await extrasAction({
       ticketId: t.id,
-      extras: (t.extras ?? {}) as Record<string, unknown>,
+      // `extrasForSave`, ไม่ใช่ `t.extras` ตรง ๆ — ดูเหตุผลที่ serialize.ts
+      extras: extrasForSave(t),
     });
     setSavingExtras(false);
     if (!result.ok) {
@@ -1135,7 +1136,7 @@ export function TicketDetail({
     if (isNew || !extrasAction) return;
     const result = await extrasAction({
       ticketId: t.id,
-      extras: extras as Record<string, unknown>,
+      extras: extrasForSave(t, extras),
     });
     if (!result.ok) {
       setSaveError(result.error || 'บันทึกวันนัดไม่สำเร็จ');
