@@ -1,9 +1,14 @@
 # Handoff
 
-_Last updated 2026-12-03. Update this file at the end of every working session._
+_Last updated 2026-12-26. Update this file at the end of every working session._
 
 ## Where things stand
 
+- **26 Dec release (PR #19), security packages only, no SQL:** production runs `79b4143`
+  (deployment `pos-lotgnn6pu`), Next.js 16.3.6 → 16.5.3 and transitive patches. Checked after going
+  live: login page, redirects, no browser errors. Open tabs from the old version need a refresh
+  before saving. Rollback: `vercel promote pos-z5qwah1xb-vivatchais-projects.vercel.app --yes`.
+  Left open: `xlsx` (no fix listed) and `parse5` (tests only).
 - **3 Dec release (PR #15, fai's third `service-schedule-compact` batch):** production ran
   `e44097e` (deployment `pos-1p6delzhd`) with every migration through **0100**. Schema
   fingerprint matched a fresh local build; the new tables were checked as a real admin in a
